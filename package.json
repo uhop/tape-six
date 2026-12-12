@@ -105,8 +105,8 @@
     }
   },
   "devDependencies": {
-    "@types/node": "^26.6.5",
-    "prettier": "^3.9.10",
+    "@types/node": "^26.6.12",
+    "prettier": "^3.10.2",
     "typescript": "^7.0.2"
   }
 }
