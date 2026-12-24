@@ -95,12 +95,18 @@ diff class outright.
 `runDriverCli({packageUrl, commandName, description, supportedBrowsers, TestWorker})` — everything
 the bins share: option/env parsing (`--server-url`/`-u`, `--browser`, `--flags`, `--parallel`,
 `--start-server`, help/version/self; `TAPE6_SERVER_URL`, `TAPE6_BROWSER`), config + protocol
-resolution (typed via `Tape6ServerConfig` since 1.14.1+), the `controlFetch` readiness probe,
-`ensureServer` with its deadlines and protocol-mismatch diagnostics, test-file selection
+resolution (typed via `Tape6ServerConfig` since 1.14.1+), the server, test-file selection
 (command-line patterns through `/--patterns`, else the configured tests through `/--tests`; patterns
 that match nothing fail the run with `noFilesMessage()`, as the runners do), the per-engine run
 loop, and summary/exit-code handling. A sister bin collapses to a shebang, two imports, and one
 call.
+
+Under `--start-server`, a run always starts a server of its own and stops it at the end. It takes
+the URL's port, or a free one when another server holds that port. It never reuses a running server:
+one that belongs to another project serves that project's tests, and one that belongs to another run
+of the same project stops when that run ends. The run learns its port from the server's own output,
+since on a shared port any server can answer a request. Without the flag, the run uses the server at
+the URL, whichever project it serves, and prints how to start one when none answers.
 
 ## What stays in the sisters
 

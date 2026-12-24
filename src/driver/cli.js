@@ -18,8 +18,6 @@ import {getReporter, setReporter} from '../test.js';
 import {selectTimer} from '../utils/timer.js';
 import {createControlFetch, isProtocolMismatch} from '../utils/controlFetch.js';
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-
 const getServerUrl = () => {
   if (process.env.TAPE6_SERVER_URL) return process.env.TAPE6_SERVER_URL;
   const host = process.env.HOST || 'localhost',
@@ -90,7 +88,10 @@ export const runDriverCli = async ({
         '--server-url, -u <url>',
         'Server URL (env: TAPE6_SERVER_URL, default: http://localhost:3000)'
       ],
-      ['--start-server', 'Auto-start tape6-server'],
+      [
+        '--start-server',
+        "Start a tape6-server for this run (on a free port if the URL's is taken)"
+      ],
       ['--h2', 'HTTP/2 mode: https server URL, --h2 self-launch (env: TAPE6_PROTOCOL=h2)'],
       ['--info', 'Show configuration info and exit'],
       ['--self', 'Print the path to this script and exit'],
@@ -106,107 +107,79 @@ export const runDriverCli = async ({
     process.exit(0);
   };
 
-  const probeServer = async serverUrl => {
+  const requireServer = async (serverUrl, h2) => {
+    let isMismatch = false;
     try {
       const response = await controlFetch(serverUrl + '/--tests');
-      return response.ok ? 'ok' : 'down';
+      if (response.ok) return;
     } catch (error) {
-      return isProtocolMismatch(error) ? 'mismatch' : 'down';
+      isMismatch = isProtocolMismatch(error);
     }
-  };
-
-  const ensureServer = async (serverUrl, startServer, h2) => {
-    const mismatchMsg =
-      `Error: a TLS request to ${serverUrl} got a plaintext HTTP answer — ` +
-      'an h1 (non-TLS) server is listening there.\n' +
-      'Stop it, or drop --h2 / use an http: --server-url to match it.\n';
-
-    let status = await probeServer(serverUrl);
-    if (status === 'ok') return null;
-
-    if (!startServer) {
-      console.error(
-        status === 'mismatch'
-          ? mismatchMsg
-          : `Error: tape6-server is not reachable at ${serverUrl}\n\n` +
-              'Start it manually:\n' +
-              `  npx tape6-server${h2 ? ' --h2' : ''}\n\n` +
-              'Or re-run with --start-server:\n' +
-              `  ${commandName} --start-server --flags FO\n`
-      );
-      process.exit(1);
-    }
-
-    if (status === 'mismatch') {
-      // chained runs: the previous run's h1 server child may still be releasing
-      // the port — give it a grace window before self-launching
-      const graceDeadline = performance.now() + 4000;
-      while (status === 'mismatch' && performance.now() < graceDeadline) {
-        await sleep(250);
-        status = await probeServer(serverUrl);
-      }
-      if (status === 'ok') return null;
-      if (status === 'mismatch') {
-        console.error(mismatchMsg);
-        process.exit(1);
-      }
-    }
-
-    // this module ships inside tape-six — its own server bin is two levels up
-    const serverBin = fileURLToPath(new URL('../../bin/tape6-server.js', import.meta.url)),
-      serverParts = new URL(serverUrl),
-      host = serverParts.hostname,
-      port = serverParts.port || '3000',
-      // h2 server mode is Node-only (tape6-server refuses it elsewhere), so
-      // under Bun/Deno the h2 server child runs on PATH's node
-      execPath = h2 && runtime.name !== 'node' ? 'node' : process.execPath,
-      child = spawn(execPath, h2 ? [serverBin, '--h2'] : [serverBin], {
-        cwd: rootFolder,
-        stdio: ['ignore', 'ignore', 'pipe'],
-        detached: false,
-        env: {...process.env, HOST: host, PORT: port}
-      });
-
-    let exited = false,
-      exitCode = null,
-      stderrData = '';
-    child.stderr.on('data', chunk => (stderrData += chunk));
-    child.on('error', error => {
-      exited = true;
-      exitCode = null;
-      stderrData += (error && error.message) || String(error);
-    });
-    child.on('exit', code => {
-      exited = true;
-      exitCode = code;
-    });
-    child.unref();
-
-    const startDeadline = performance.now() + 15000;
-    while (performance.now() < startDeadline) {
-      await sleep(500);
-      if (exited) {
-        console.error(
-          `Error: tape6-server exited with code ${exitCode} while starting on ${host}:${port}` +
-            (stderrData ? '\n' + stderrData.trim() : '')
-        );
-        process.exit(1);
-      }
-      status = await probeServer(serverUrl);
-      if (status === 'ok') return child;
-      if (status === 'mismatch') {
-        child.kill();
-        console.error(mismatchMsg);
-        process.exit(1);
-      }
-    }
-
-    child.kill();
     console.error(
-      `Error: tape6-server failed to start on ${host}:${port} (timed out after 15s)` +
-        (stderrData ? '\n' + stderrData.trim() : '')
+      isMismatch
+        ? `Error: a TLS request to ${serverUrl} got a plaintext HTTP answer — ` +
+            'an h1 (non-TLS) server is listening there.\n' +
+            'Stop it, or drop --h2 / use an http: --server-url to match it.\n'
+        : `Error: tape6-server is not reachable at ${serverUrl}\n\n` +
+            'Start it manually:\n' +
+            `  npx tape6-server${h2 ? ' --h2' : ''}\n\n` +
+            'Or re-run with --start-server:\n' +
+            `  ${commandName} --start-server --flags FO\n`
     );
     process.exit(1);
+  };
+
+  // ready when the child itself says where it listens: on a shared port, an
+  // answer to a request may come from another project's server
+  const launchServer = (serverUrl, port, h2) =>
+    new Promise((resolve, reject) => {
+      // this module ships inside tape-six — its own server bin is two levels up
+      const serverBin = fileURLToPath(new URL('../../bin/tape6-server.js', import.meta.url)),
+        url = new URL(serverUrl),
+        // h2 server mode is Node-only (tape6-server refuses it elsewhere), so
+        // under Bun/Deno the h2 server child runs on PATH's node
+        execPath = h2 && runtime.name !== 'node' ? 'node' : process.execPath,
+        child = spawn(execPath, h2 ? [serverBin, '--h2'] : [serverBin], {
+          cwd: rootFolder,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          detached: false,
+          env: {...process.env, HOST: url.hostname, PORT: port}
+        });
+
+      let output = '',
+        isReady = false;
+      const fail = reason => {
+        clearTimeout(timer);
+        reject(new Error(`tape6-server ${reason} on ${url.hostname}:${port}\n${output.trim()}`));
+      };
+      const collect = chunk => {
+        if (isReady) return; // read and dropped: a full pipe would block the child
+        output += chunk;
+        const opened = /^Open (\S+)\/ in your browser$/m.exec(output);
+        if (!opened) return;
+        isReady = true;
+        clearTimeout(timer);
+        child.unref();
+        url.port = new URL(opened[1]).port;
+        resolve({child, serverUrl: url.href.replace(/\/+$/, '')});
+      };
+      child.stdout.on('data', collect);
+      child.stderr.on('data', collect);
+      child.on('error', error => fail(`failed to launch (${error.message})`));
+      child.on('close', code => fail(`exited with code ${code} while starting`));
+      const timer = setTimeout(() => {
+        child.kill();
+        fail('did not start in 15s');
+      }, 15000);
+    });
+
+  const startOwnServer = async (serverUrl, h2) => {
+    try {
+      return await launchServer(serverUrl, new URL(serverUrl).port || '3000', h2);
+    } catch (error) {
+      if (!/already in use|EADDRINUSE/.test(error.message)) throw error;
+      return launchServer(serverUrl, '0', h2);
+    }
   };
 
   const options = getOptions({
@@ -264,7 +237,18 @@ export const runDriverCli = async ({
 
   const startServer = options.optionFlags['--start-server'] === '';
 
-  const serverChild = await ensureServer(serverUrl, startServer, secure);
+  let serverChild = null;
+  if (startServer) {
+    try {
+      ({child: serverChild, serverUrl} = await startOwnServer(serverUrl, secure));
+    } catch (error) {
+      console.error('Error: ' + error.message);
+      process.exit(1);
+    }
+    options.flags.serverUrl = serverUrl;
+  } else {
+    await requireServer(serverUrl, secure);
+  }
 
   console.log(
     `Connected to ${serverUrl} (${serverChild ? 'self-launched' : 'external'}); ` +

@@ -114,6 +114,7 @@ try {
         yellow(mounted.map(p => p.name + (p.prefix ? ' (' + p.prefix + ')' : '')).join(', '))
     );
   }
+  // src/driver/cli.js reads the port from this line
   console.log(grey('Open ') + link(testServer.base + '/') + grey(' in your browser'));
   console.log();
 } catch (error) {

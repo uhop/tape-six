@@ -16,9 +16,10 @@ export function resolveBrowsers(
  * The whole driver-bin flow shared by `tape6-puppeteer` / `tape6-playwright`:
  * option/env parsing (`--server-url`, `--browser`/`--browsers`, `--flags`,
  * `--par`, `--start-server`, `--h2`, `--info`/`--self`/`--help`/`--version`),
- * config + protocol resolution, the `controlFetch` readiness probe,
- * `ensureServer` (self-launches this package's own `tape6-server`), the
- * per-engine run loop, and summary / exit-code handling.
+ * config + protocol resolution, the server (under `--start-server`, one of the
+ * run's own, on a free port when the URL's is taken; otherwise the one at the
+ * URL, probed with `controlFetch`), the per-engine run loop, and summary /
+ * exit-code handling.
  *
  * A driver bin reduces to one call:
  * `runDriverCli({packageUrl: import.meta.url, commandName, description, supportedBrowsers, TestWorker})`.
