@@ -19,7 +19,10 @@ export class TestWorker extends EventServer {
 
   /** Engines this driver can launch; index 0 is the default. Adapter member. */
   readonly supportedBrowsers: string[];
-  /** The driver's page-level error event: `'error'` (Puppeteer) or `'pageerror'` (Playwright). Adapter member. */
+  /**
+   * The driver's page event for an uncaught exception: `'pageerror'` on both drivers. One that
+   * arrives before the file reports anything fails the file. Adapter member.
+   */
   readonly pageErrorEvent: string;
   /**
    * Launch the named engine and return the driver's browser handle. Owns

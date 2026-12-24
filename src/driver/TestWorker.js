@@ -77,20 +77,30 @@ export class TestWorker extends EventServer {
         // exists, so no 'close' event can drive completion — and without a
         // reported failure the run would exit 0 (a false pass).
         this.logError('Failed to run test:', fileName, error);
-        try {
-          this.report(id, {
-            name: error && error.message ? error.message : String(error),
-            test: 0,
-            marker: new Error(),
-            operator: 'error',
-            fail: true
-          });
-        } catch (reportError) {
-          if (!isStopTest(reportError)) throw reportError;
-        }
+        this.#failToLoad(id, fileName, error);
         this.close(id);
       });
     return id;
+  }
+
+  // opens and closes the file's own scope, or the failure names no file
+  #failToLoad(id, fileName, error) {
+    const name = 'FILE: /' + fileName;
+    this.report(id, {type: 'test', test: 0, name});
+    this.report(id, {
+      type: 'comment',
+      name: 'fail to load: ' + (error?.message || error),
+      test: 0
+    });
+    this.report(id, {
+      name: String(error),
+      test: 0,
+      marker: new Error(),
+      operator: 'error',
+      fail: true,
+      data: {actual: error}
+    });
+    this.report(id, {type: 'end', test: 0, name, fail: true});
   }
 
   // Each task runs in its own BrowserContext + Page (full origin/storage
@@ -104,13 +114,24 @@ export class TestWorker extends EventServer {
   // in the context being closed, so close(id) fires exactly once per task down
   // every path — including the hung-test kill that emits no event at all.
   async #runTask(id, fileName) {
-    let context, page;
+    let context,
+      page,
+      hasReported = false,
+      hasFailed = false;
+    const failToLoad = error => {
+      if (hasReported || hasFailed) return;
+      // a stop or a deadline tears pages down, and reports its own verdict
+      if (this.stopRequested || this.timedOutTasks.has(id)) return;
+      hasFailed = true;
+      this.#failToLoad(id, fileName, error);
+    };
     try {
       context = await this.newContext(this.browser, {insecure: this.insecure});
       page = await context.newPage();
     } catch (error) {
       this.logError('Failed to open context for:', fileName, error);
       if (context) context.close().catch(() => {});
+      failToLoad(error);
       this.close(id);
       return;
     }
@@ -123,10 +144,20 @@ export class TestWorker extends EventServer {
         this.close(id);
       }
     });
-    page.on(this.pageErrorEvent, e => console.error(e));
+    // a module that fails to link or throws fires no script 'error' event, and
+    // nothing else would ever end its page
+    page.on(this.pageErrorEvent, error => {
+      this.logError(error);
+      if (hasReported) return;
+      failToLoad(error);
+      this.destroyTask(id, 'done');
+    });
 
     try {
       await page.exposeFunction('__tape6_reporter', (taskId, event) => {
+        // a page that threw after registering tests still runs them while it closes
+        if (hasFailed) return;
+        hasReported = true;
         try {
           this.report(taskId, event);
           if ((event.type === 'end' && event.test === 0) || event.type === 'terminated') {
@@ -138,25 +169,7 @@ export class TestWorker extends EventServer {
       });
 
       await page.exposeFunction('__tape6_error', (taskId, error) => {
-        if (error) {
-          this.report(taskId, {
-            type: 'comment',
-            name: 'fail to load: ' + (error.message || 'Worker error'),
-            test: 0
-          });
-          try {
-            this.report(taskId, {
-              name: String(error),
-              test: 0,
-              marker: new Error(),
-              operator: 'error',
-              fail: true,
-              data: {actual: error}
-            });
-          } catch (error) {
-            if (!isStopTest(error)) throw error;
-          }
-        }
+        if (error) failToLoad(error);
         this.destroyTask(taskId, 'done');
       });
 
@@ -183,6 +196,7 @@ export class TestWorker extends EventServer {
       }
     } catch (error) {
       this.logError('Failed to set up test:', fileName, error);
+      failToLoad(error);
       this.destroyTask(id, 'done');
     }
   }

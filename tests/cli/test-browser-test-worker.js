@@ -165,6 +165,176 @@ test('a launch failure reports instead of passing silently', async t => {
   await worker.cleanup();
 });
 
+test('a page error before the first report fails the file', {timeout: 5000}, async t => {
+  const driver = makeFakeDriver(),
+    reporter = makeReporter(),
+    worker = new FakeWorker(reporter, 1, {...OPTIONS}, driver);
+
+  const done = new Promise(resolve => (worker.done = resolve));
+  worker.execute(['tests/test-a.js']);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  const page = driver.pages[0];
+  page.emit('pageerror', new SyntaxError('no such export'));
+  page.emit('pageerror', new Error('a second error'));
+  await done;
+
+  const failures = reporter.events.filter(event => event.fail && event.type !== 'end');
+  t.equal(failures.length, 1, 'the file fails once');
+  t.matchString(failures[0].name, /no such export/, 'with the page error');
+  t.ok(
+    reporter.events.some(event => event.type === 'test' && event.name === 'FILE: /tests/test-a.js'),
+    'the report names the file'
+  );
+  await worker.cleanup();
+});
+
+test('what a page reports after it failed to load is dropped', {timeout: 5000}, async t => {
+  const driver = makeFakeDriver(),
+    reporter = makeReporter(),
+    worker = new FakeWorker(reporter, 1, {...OPTIONS}, driver);
+
+  const done = new Promise(resolve => (worker.done = resolve));
+  worker.execute(['tests/test-a.js']);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  const page = driver.pages[0];
+  page.context.close = async () => {
+    page.exposed.__tape6_reporter('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
+    page.exposed.__tape6_reporter('1', {type: 'test', test: 1, name: 'registered'});
+    page.emit('close');
+  };
+  page.emit('pageerror', new Error('thrown after registering a test'));
+  await done;
+
+  t.deepEqual(
+    reporter.events.filter(event => event.type === 'test' || event.type === 'end').map(e => e.type),
+    ['test', 'end'],
+    'the scopes stay balanced'
+  );
+  await worker.cleanup();
+});
+
+test('a page error with no error in it still fails the file', {timeout: 5000}, async t => {
+  const driver = makeFakeDriver(),
+    reporter = makeReporter(),
+    worker = new FakeWorker(reporter, 1, {...OPTIONS}, driver);
+
+  const done = new Promise(resolve => (worker.done = resolve));
+  worker.execute(['tests/test-a.js']);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  driver.pages[0].emit('pageerror', null);
+  await done;
+
+  t.ok(
+    reporter.events.some(event => event.fail && event.name === 'null'),
+    'a page can throw null'
+  );
+  await worker.cleanup();
+});
+
+test('a page error after the first report fails nothing by itself', async t => {
+  const driver = makeFakeDriver(),
+    reporter = makeReporter(),
+    worker = new FakeWorker(reporter, 1, {...OPTIONS}, driver);
+
+  const done = new Promise(resolve => (worker.done = resolve));
+  worker.execute(['tests/test-a.js']);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  const page = driver.pages[0];
+  page.exposed.__tape6_reporter('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
+  page.emit('pageerror', new Error('stray'));
+  t.equal(driver.closedContexts, 0, 'the page stays open');
+  page.exposed.__tape6_reporter('1', {type: 'end', test: 0});
+  await done;
+
+  t.notOk(
+    reporter.events.some(event => event.fail),
+    'no failure is reported'
+  );
+  t.ok(
+    driver.errors?.some(args => args.some(a => /stray/.test(String(a)))),
+    'the error goes through logError'
+  );
+  await worker.cleanup();
+});
+
+test('a script that cannot be fetched fails its file by name', async t => {
+  const driver = makeFakeDriver(),
+    reporter = makeReporter(),
+    worker = new FakeWorker(reporter, 1, {...OPTIONS}, driver);
+
+  const done = new Promise(resolve => (worker.done = resolve));
+  worker.execute(['tests/test-a.js']);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_error);
+  driver.pages[0].exposed.__tape6_error('1', 'Script load error');
+  await done;
+
+  t.ok(
+    reporter.events.some(event => event.type === 'test' && event.name === 'FILE: /tests/test-a.js'),
+    'the report names the file'
+  );
+  t.ok(
+    reporter.events.some(event => event.fail && /Script load error/.test(event.name)),
+    'the failure is reported'
+  );
+  await worker.cleanup();
+});
+
+test('a page that cannot be set up fails its file', async t => {
+  const cases = {
+    'no context': {
+      newContext() {
+        throw new Error('setup refused');
+      }
+    },
+    'no navigation': {
+      async newContext() {
+        const context = this.driver.browser.newContext(),
+          newPage = context.newPage;
+        context.newPage = async () =>
+          Object.assign(await newPage(), {
+            goto: async () => {
+              throw new Error('setup refused');
+            }
+          });
+        return context;
+      }
+    }
+  };
+  for (const [name, members] of Object.entries(cases)) {
+    const reporter = makeReporter(),
+      worker = Object.assign(new FakeWorker(reporter, 1, {...OPTIONS}, makeFakeDriver()), members);
+    const done = new Promise(resolve => (worker.done = resolve));
+    worker.execute(['tests/test-a.js']);
+    await done;
+
+    t.equal(
+      reporter.events.filter(event => event.fail && /setup refused/.test(event.name)).length,
+      1,
+      name + ': the file fails once'
+    );
+    await worker.cleanup();
+  }
+});
+
+test('a page torn down by a stop owes no failure', async t => {
+  const driver = makeFakeDriver(),
+    reporter = makeReporter(),
+    worker = new FakeWorker(reporter, 1, {...OPTIONS, graceTimeout: 20}, driver);
+
+  const done = new Promise(resolve => (worker.done = resolve));
+  worker.execute(['tests/test-a.js']);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  worker.report('1', {type: 'bail-out', test: 0});
+  driver.pages[0].emit('pageerror', new Error('torn down'));
+  await done;
+
+  t.notOk(
+    reporter.events.some(event => event.fail),
+    'the stop is the only verdict'
+  );
+  await worker.cleanup();
+});
+
 test('cooperative drain escalates to a context force-kill', async t => {
   const driver = makeFakeDriver(),
     reporter = makeReporter(),

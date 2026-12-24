@@ -42,7 +42,8 @@ From the diff, everything the drivers do differently fits four members:
    driver's install-remediation message on launch failure.
 3. **`newContext(browser, {insecure})`** — `createBrowserContext()` (Puppeteer) vs
    `newContext({ignoreHTTPSErrors})` (Playwright; this is where its insecure-cert flag lives).
-4. **`pageErrorEvent`** — `'error'` (Puppeteer) vs `'pageerror'` (Playwright).
+4. **`pageErrorEvent`** — the page event for an uncaught exception, `'pageerror'` on both drivers.
+   Puppeteer's `'error'` is a page crash, and its newer `'exception'` passes no `Error`.
 
 Everything else is API-identical across the two drivers: `context.newPage()`, `page.exposeFunction`,
 `page.goto`, `page.evaluate` with a single object argument, `page.on('close' | 'console')`,
@@ -70,6 +71,11 @@ from today's sisters:
 
 - `makeTask`: supported-extension gate; the launch-failure guard that reports a real failure instead
   of a false exit-0 pass.
+- Load failures: a script that cannot be fetched, a page that cannot be set up, or a page error that
+  arrives before the file reports anything fails the file under its own name, and what the page
+  reports afterward is dropped. Puppeteer's Firefox can deliver an uncaught error from the first
+  moments of a file's first test (30 ms, measured) ahead of the file's first report, and that fails
+  the file too.
 - Per-task `BrowserContext` + `Page`; completion driven solely by the page `'close'` event (normal
   end, cooperative drain, and force-kill all funnel through it, so `close(id)` fires exactly once
   per task).
