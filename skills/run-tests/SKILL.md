@@ -49,7 +49,7 @@ The `tape6` runner exists only for **orchestration**: parallel execution via wor
    }
    ```
 
-   Per-environment globs (`cli`, `node`, `bun`, `deno`, `browser`) are additive on top of `tests`. Use them when a test imports environment-specific APIs (e.g. `node:http` tests under `cli` so they don't run in the browser worker).
+   Per-environment globs (`cli`, `node`, `bun`, `deno`, `browser`) are additive on top of `tests`. Use them when a test imports environment-specific APIs (e.g. `node:http` tests under `cli` so they don't run in the browser worker). Any other name is a group of your own, such as `"dom": ["/tests/dom/*.js"]`: run it with `npx tape6 '@dom'`, and leave it out with `npx tape6 '!@dom'`.
 
 4. **Verify**: `npm test`. To run a single file directly without the runner: `node tests/test-foo.js` (tape-six tests are directly executable; this is the fastest path when iterating on one file). Judge the run by its exit status, as [Reading the result](#reading-the-result) describes.
 
@@ -62,7 +62,7 @@ The `tape6` runner exists only for **orchestration**: parallel execution via wor
 The exit status is the verdict. Read it first, and read the output only to find what failed.
 
 - `0` — every test passed.
-- `1` — the run failed: a failed assertion outside a `todo` test, a bail-out (`t.bailOut()`), a test file that throws while loading or declares no tests, a file that starts no test within `TAPE6_WORKER_START_TIMEOUT`, a worker stopped by `TAPE6_WORKER_TIMEOUT`, or "No files found." when the patterns match nothing. That message lists the patterns and where they came from, and marks a pattern that arrived with its quotes.
+- `1` — the run failed: a failed assertion outside a `todo` test, a bail-out (`t.bailOut()`), a test file that throws while loading or declares no tests, a file that starts no test within `TAPE6_WORKER_START_TIMEOUT`, a worker stopped by `TAPE6_WORKER_TIMEOUT`, a list that names a missing file or group, or "No files found." when the patterns match nothing. Those messages name each wrong entry, or list the patterns and where they came from, and mark a pattern that arrived with its quotes.
 
 A test file run directly (`node tests/test-foo.js`) exits the same way. A file that throws while loading then prints only Node's error.
 

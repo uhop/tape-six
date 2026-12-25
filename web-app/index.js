@@ -120,22 +120,22 @@ window.addEventListener('DOMContentLoaded', () => {
   defer(async () => {
     await selectTimer();
 
-    let files;
+    const query = patterns.map(pattern => 'q=' + encodeURIComponent(pattern)).join('&'),
+      response = await fetch(query ? '/--patterns?' + query : '/--tests'),
+      isJson = response.ok || response.status === 400,
+      answer = isJson ? await response.json() : null,
+      files = response.ok ? answer : [];
 
-    if (window.location.search) {
-      if (patterns && patterns.length) {
-        files = await fetch(
-          '/--patterns?' + patterns.map(pattern => 'q=' + encodeURIComponent(pattern)).join('&')
-        ).then(response => (response.ok ? response.json() : null));
+    if (!files.length) {
+      if (typeof window.__tape6_reportResults == 'function') {
+        await window.__tape6_reportResults('failure');
       }
-    }
-
-    if (!files || !files.length) {
-      files = await fetch('/--tests').then(response => (response.ok ? response.json() : null));
-    }
-
-    if (!files || !files.length) {
-      alert('No tests were specified for a browser!');
+      alert(
+        answer?.error?.message ||
+          (query
+            ? 'No test files match: ' + patterns.join(' ')
+            : 'No tests were specified for a browser!')
+      );
       return;
     }
 

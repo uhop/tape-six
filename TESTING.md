@@ -695,9 +695,10 @@ The exit status is the verdict. Read it first, and read the output only to find 
 - `0` — every test passed.
 - `1` — the run failed: a failed assertion outside a `todo` test, a bail-out (`t.bailOut()`), a test
   file that throws while loading, declares no tests, or starts none within
-  `TAPE6_WORKER_START_TIMEOUT`, a worker stopped by `TAPE6_WORKER_TIMEOUT`, or "No files found."
-  when the patterns match nothing. That message lists the patterns and where they came from, and
-  marks a pattern that arrived with its quotes.
+  `TAPE6_WORKER_START_TIMEOUT`, a worker stopped by `TAPE6_WORKER_TIMEOUT`, a list that names a
+  missing file or group, or "No files found." when the patterns match nothing. Those messages name
+  each wrong entry, or list the patterns and where they came from, and mark a pattern that arrived
+  with its quotes.
 
 A test file run directly (`node tests/test-foo.js`) exits the same way. A file that throws while
 loading then prints only Node's error.
@@ -758,6 +759,8 @@ Add to `package.json`:
   whether `.cjs` patterns go in `cli` or `tests` — all CLI runners handle both.
 - `node`, `deno`, `bun`, `browser` — additional patterns specific to a given environment. These are
   **not overrides** — they are added to `tests` (and `cli` for non-browser).
+- Any other name — a group of your own, such as `"dom": ["/tests/dom/*.js"]`. It runs only when a
+  list names it: see [Choosing what to run](#choosing-what-to-run).
 - `importmap` — import map for browser testing (standard
   [import map](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/script/type/importmap)
   format).
@@ -785,6 +788,33 @@ Example with environment-specific tests:
 In this example, running `tape6` on Node will execute tests matching `/tests/node/test-*.js` +
 `/tests/test-*.cjs` (cli) + `/tests/test-*.*js` (tests). Running in a browser will execute
 `/tests/browser/test-*.html` + `/tests/test-*.*js` (tests) — `cli` patterns are skipped.
+
+### Choosing what to run
+
+Files given on the command line replace the configured ones:
+
+```bash
+npx tape6 tests/test-foo.js 'tests/dom/**/*.js'   # a file and a pattern
+npx tape6 tests/dom                               # the configured test files in a folder
+npx tape6 '@dom' tests/test-foo.js                # a group and a file
+npx tape6 '!@dom'                                 # the configured files without a group
+```
+
+The same entries work in the web app's `?q=` and in the configured lists, except that the lists that
+run by default, such as `tests`, can't hold a folder.
+
+- Paths start at the project's root, with or without a leading `/`.
+- Patterns can use `*`, `**`, `?`, `[ab]`, and `{a,b}`. They skip `node_modules` unless they name
+  it.
+- `@name` stands for one group of the `tape6` section, `tests`, `cli`, and `browser` included. A
+  group can name other groups.
+- `!` before any entry removes its files from what the list has so far. On the command line, a list
+  that starts with `!` starts from the configured files.
+- Quote `'@name'`, `'!…'`, and patterns, since shells give those characters a meaning of their own.
+- Write `./@name.js` for a file whose name starts with `@` or `!`.
+
+A run fails before its first test when a named file, folder, or group doesn't exist, or when a group
+contains itself. The message names every wrong entry.
 
 ## Browser testing
 
@@ -843,10 +873,11 @@ Use the `?q=` query parameter (supports multiple values):
 http://localhost:3000/?q=/tests/test-foo.js&q=/tests/test-bar.js
 ```
 
-These are glob patterns resolved by the server, so wildcards work:
+The server resolves them as on the command line, so patterns and groups work:
 
 ```
 http://localhost:3000/?q=/tests/test-sample.*js
+http://localhost:3000/?q=@dom
 ```
 
 ### Running a single test file (HTML shim)

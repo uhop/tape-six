@@ -65,7 +65,8 @@ src/                  # Source code
 │   ├── controlFetch.js    # Control-plane client: 3s deadline + scoped TLS trust ladder (for tape-six-* browser providers)
 │   ├── controlFetch.d.ts  # Type declarations for controlFetch.js
 │   ├── control-channel.js # Control plane, child side (proc transport): stdin terminate protocol
-│   ├── listing.js    # Glob-based test file listing
+│   ├── find-files.js # One entry of a file list → files, a folder, or a problem (the runtime's `fs.glob`)
+│   ├── find-files.d.ts    # Type declarations for find-files.js
 │   ├── capture-console.js  # Console capture for test output isolation
 │   ├── makeDeferred.js    # Promise.withResolvers, with a fallback for older runtimes
 │   ├── makeDeferred.d.ts  # Type declarations for makeDeferred.js
@@ -161,8 +162,11 @@ tape6 → detects runtime → imports tape6-node / tape6-bun / tape6-deno
 Each runtime-specific runner:
 
 1. Reads configuration from `tape6.json` or `package.json`.
-2. Resolves test file patterns using glob matching. When none matches, it prints `noFilesMessage()`
-   (the patterns, their source, and a hint for a quoted pattern) and exits 1.
+2. Resolves the list of files: names, folders, glob patterns, `@name` groups, and `!` exclusions,
+   all in `resolvePatterns()`, which the test server and the browser drivers use too. A named file
+   or group that doesn't exist throws a `FileListError`, and the run prints it and exits 1. When no
+   file matches, it prints `noFilesMessage()` (the patterns, their source, and a hint for a quoted
+   pattern) and exits 1.
 3. Spawns worker threads to run test files in parallel.
 4. Aggregates results and reports via the configured reporter.
 
@@ -294,7 +298,7 @@ bin/tape6-server.js → src/test-server.js → src/test-server/* (adapter, regis
                                          → src/server.js (startServer)
 
 src/utils/config.js ← (used by all bin/* runners for test discovery)
-src/utils/listing.js ← (glob-based file listing)
+src/utils/find-files.js ← (used by config.js to look up one entry of a file list)
 src/utils/controlFetch.js ← (control-plane client; imported by tape-six-puppeteer / tape-six-playwright)
 src/driver/bootstrap.js ← (in-page harness text; browser-safe)
 src/driver/TestWorker.js ← (shared driver-worker base; extends EventServer)

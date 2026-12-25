@@ -307,7 +307,17 @@ Configuration is read from `tape6.json` or the `"tape6"` section of `package.jso
 }
 ```
 
-Environment-specific subsections: `cli` (CLI-only: Node, Bun, Deno), `node`, `deno`, `bun`, `browser`.
+Environment-specific subsections: `cli` (CLI-only: Node, Bun, Deno), `node`, `deno`, `bun`, `browser`. Any other name is a group of your own, such as `"dom": ["/tests/dom/*.js"]`, which runs only when a list names it.
+
+A list of files (the configured lists, the command line, the web app's `?q=`) can hold:
+
+- a file, with or without a leading `/` for the project's root;
+- a folder, for the configured test files inside it (not in the lists that run by default, such as `tests`);
+- a glob pattern with `*`, `**`, `?`, `[ab]`, or `{a,b}`, which skips `node_modules` unless it names it;
+- `@name`, for one group of the `tape6` section, `tests`, `cli`, and `browser` included;
+- `!` before any of these, to remove its files from what the list has so far. On the command line, a list that starts with `!` starts from the configured files.
+
+Quote groups, exclusions, and patterns in a shell: `npx tape6 '@dom' tests/test-foo.js`, `npx tape6 '!@dom'`. A file whose name starts with `@` or `!` is written `./@name.js`. A named file, folder, or group that doesn't exist, or a group that contains itself, fails the run before its first test, and the message names every wrong entry.
 
 ## Command-line utilities
 
@@ -328,7 +338,7 @@ tape6 [options...] [tests...]
 - No arguments: runs tests from configuration.
 - Options accept `--flags FO` or `--flags=FO`. The `=` form does not support quoting.
 
-The exit status is the verdict: `0` when every test passed, `1` when the run failed (a failed assertion outside a `todo` test, a bail-out, a file that throws while loading or declares no tests, a file that starts no test within `TAPE6_WORKER_START_TIMEOUT`, a worker stopped by `TAPE6_WORKER_TIMEOUT`, or no files found). A test file run directly exits the same way. When no file matches, the message lists the patterns and where they came from, and marks a pattern that arrived with its quotes. Read the status apart from the output: `npm test; echo "exit=$?"`. A pipe such as `npm test | tail` reports the status of `tail`; to keep the status of `npm test`, set `pipefail` in the same command: `set -o pipefail; npm test 2>&1 | tail -40; echo "exit=$?"`.
+The exit status is the verdict: `0` when every test passed, `1` when the run failed (a failed assertion outside a `todo` test, a bail-out, a file that throws while loading or declares no tests, a file that starts no test within `TAPE6_WORKER_START_TIMEOUT`, a worker stopped by `TAPE6_WORKER_TIMEOUT`, a list that names a missing file or group, or no files found). A test file run directly exits the same way. When no file matches, the message lists the patterns and where they came from, and marks a pattern that arrived with its quotes. Read the status apart from the output: `npm test; echo "exit=$?"`. A pipe such as `npm test | tail` reports the status of `tail`; to keep the status of `npm test`, set `pipefail` in the same command: `set -o pipefail; npm test 2>&1 | tail -40; echo "exit=$?"`.
 
 Each reporter also marks the end of the run. Judge by that marker, never by the counts: a bail-out stops the run without a failed assertion, so the TTY summary reads `failed: 0`.
 

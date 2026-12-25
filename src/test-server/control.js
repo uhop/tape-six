@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import {getConfig, resolvePatterns, resolveTests} from '../utils/config.js';
+import {FileListError, getConfig, resolvePatterns, resolveTests} from '../utils/config.js';
 
 const toPosix = files =>
   path.sep === path.win32.sep
@@ -12,20 +12,25 @@ const readOnly = handler => request =>
     ? handler(request)
     : new Response(null, {status: 405, headers: {allow: 'GET, HEAD'}});
 
+const respondWithFiles = async files => {
+  try {
+    return Response.json(toPosix(await files));
+  } catch (error) {
+    if (!(error instanceof FileListError)) throw error;
+    return Response.json({error: {message: error.message}}, {status: 400});
+  }
+};
+
 export const createControl = ({rootFolder, registry, remotePlugins = true}) => {
   const endpoints = new Map([
-    [
-      '/--tests',
-      readOnly(async () => Response.json(toPosix(await resolveTests(rootFolder, 'browser'))))
-    ],
+    ['/--tests', readOnly(() => respondWithFiles(resolveTests(rootFolder, 'browser')))],
     [
       '/--patterns',
-      readOnly(async request => {
-        const url = new URL(request.url);
-        return Response.json(
-          toPosix(await resolvePatterns(rootFolder, url.searchParams.getAll('q')))
-        );
-      })
+      readOnly(request =>
+        respondWithFiles(
+          resolvePatterns(rootFolder, new URL(request.url).searchParams.getAll('q'), 'browser')
+        )
+      )
     ],
     [
       '/--importmap',

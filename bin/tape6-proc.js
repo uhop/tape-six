@@ -7,6 +7,7 @@ import {
   getOptions,
   initFiles,
   noFilesMessage,
+  printFatal,
   initReporter,
   showInfo,
   printVersion,
@@ -120,6 +121,6 @@ const main = async () => {
 };
 
 main().catch(error => {
-  console.error('ERROR:', error);
+  printFatal(error);
   process.exit(1);
 });

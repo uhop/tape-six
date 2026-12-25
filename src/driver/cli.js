@@ -105,7 +105,8 @@ const drive = async ({packageUrl, commandName, description, supportedBrowsers, T
     let isMismatch = false;
     try {
       const response = await controlFetch(serverUrl + '/--tests');
-      if (response.ok) return;
+      // 400: the server is there, and its configured list has a mistake
+      if (response.ok || response.status === 400) return;
     } catch (error) {
       isMismatch = isProtocolMismatch(error);
     }
@@ -255,23 +256,26 @@ const drive = async ({packageUrl, commandName, description, supportedBrowsers, T
     process.exit(1);
   });
 
-  let files = [];
+  let files = [],
+    message = null;
   try {
     const request = options.files.length
         ? '/--patterns?' + options.files.map(p => 'q=' + encodeURIComponent(p)).join('&')
         : '/--tests',
       response = await controlFetch(serverUrl + request);
     if (response.ok) files = await response.json();
+    else if (response.status === 400) message = (await response.json()).error?.message;
   } catch {}
 
   if (!files.length) {
     console.log(
-      await noFilesMessage(
-        options.files,
-        rootFolder,
-        'browser',
-        'No test files found on the server.'
-      )
+      message ||
+        (await noFilesMessage(
+          options.files,
+          rootFolder,
+          'browser',
+          'No test files found on the server.'
+        ))
     );
     process.exit(1);
   }

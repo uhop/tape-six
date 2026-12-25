@@ -14,12 +14,24 @@ export const printHelp: (
 /** Print the flag legend (uppercase = on, lowercase = off). */
 export const printFlagOptions: () => void;
 
+/** A list of files names something that isn't there; the message has a line for each mistake. */
+export class FileListError extends Error {
+  /** Pairs of an entry and what is wrong with it. */
+  constructor(problems: Iterable<[entry: string, note: string]>);
+}
+
 /**
- * Expand wildcard patterns to files under `rootFolder`. A `!`-prefixed pattern
- * excludes matches accumulated so far — order matters. Returns paths relative
- * to `rootFolder`.
+ * Resolve a list of files, folders, glob patterns, and `@name` groups to files under
+ * `rootFolder`, as paths relative to it. A `!`-prefixed entry excludes files accumulated so
+ * far — order matters; a list that starts with one starts from the usual files of `type`
+ * (default: the current runtime). Throws a `FileListError` for a named file or group that
+ * doesn't exist.
  */
-export const resolvePatterns: (rootFolder: string, patterns: string[]) => Promise<string[]>;
+export const resolvePatterns: (
+  rootFolder: string,
+  patterns: string[],
+  type?: string
+) => Promise<string[]>;
 
 /**
  * The `tape6.server` section — core-owned (`src/test-server.js` reads it);
@@ -36,7 +48,10 @@ export interface Tape6ServerConfig {
   [key: string]: any;
 }
 
-/** The `tape6` config bag: test-set patterns keyed by environment, plus the importmap. */
+/**
+ * The `tape6` config bag: named groups of patterns, plus the importmap and the server's section.
+ * `tests`, `cli`, `browser`, and the runtimes' names are the groups a run uses by default.
+ */
 export interface Tape6Config {
   tests?: string | string[];
   cli?: string | string[];
@@ -168,6 +183,9 @@ export const noFilesMessage: (
   type?: string,
   headline?: string
 ) => Promise<string>;
+
+/** Print the error that ended a run: a `FileListError` as its message, any other with its stack. */
+export const printFatal: (error: unknown) => void;
 
 /** Print the runtime / reporter / parallelism / flags / files banner. */
 export const showInfo: (options: RunnerOptions, files?: string[] | null) => void;

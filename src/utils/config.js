@@ -6,7 +6,7 @@ import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 
 import {DEFAULT_START_LIMIT} from './EventServer.js';
-import {listing, wildToRe} from './listing.js';
+import {findFiles} from './find-files.js';
 
 export const printVersion = commandName => {
   const pkgJsonPath = path.resolve(
@@ -58,33 +58,6 @@ export const printFlagOptions = () => {
   flags.filter(([, def]) => def.webApp).forEach(print);
 };
 
-const exclude = (files, pattern) => {
-  const excluded = new Set();
-  for (const file of files) {
-    if (pattern.test(file)) excluded.add(file);
-  }
-  return files.difference(excluded);
-};
-
-export const resolvePatterns = async (rootFolder, patterns) => {
-  let result = new Set();
-  for (const item of patterns) {
-    if (item.length && item[0] == '!') {
-      result = exclude(result, wildToRe(rootFolder, item.substring(1)));
-    } else {
-      for await (const file of listing(rootFolder, item)) {
-        result.add(file);
-      }
-    }
-  }
-
-  const files = [];
-  for (const file of result) {
-    files.push(path.relative(rootFolder, file));
-  }
-  return files;
-};
-
 const readConfig = async (rootFolder, traceFn) => {
   let cfg = null,
     source = 'tape6.json';
@@ -115,51 +88,29 @@ const readConfig = async (rootFolder, traceFn) => {
 
 export const getConfig = async (rootFolder, traceFn) => (await readConfig(rootFolder, traceFn)).cfg;
 
-const getTestPatterns = async (rootFolder, type, traceFn) => {
-  const {cfg, source} = await readConfig(rootFolder, traceFn);
-
-  let patterns = [];
-  if (cfg[type]) {
-    if (Array.isArray(cfg[type])) {
-      patterns = patterns.concat(cfg[type]);
-    } else if (typeof cfg[type] == 'string') {
-      patterns.push(cfg[type]);
-    }
-  }
-
-  if (type !== 'browser') {
-    if (Array.isArray(cfg.cli)) {
-      patterns = patterns.concat(cfg.cli);
-    } else if (typeof cfg.cli == 'string') {
-      patterns.push(cfg.cli);
-    }
-  }
-
-  if (Array.isArray(cfg.tests)) {
-    patterns = patterns.concat(cfg.tests);
-  } else if (typeof cfg.tests == 'string') {
-    patterns.push(cfg.tests);
-  }
-
-  return {patterns, source};
+// a group is a pattern or a list of them: `importmap` and `server` are none
+const getGroup = (cfg, name) => {
+  const list = Object.hasOwn(cfg, name) ? [cfg[name]].flat() : [];
+  return list.length && list.every(item => typeof item == 'string') ? list : null;
 };
 
-export const resolveTests = async (rootFolder, type, traceFn) =>
-  resolvePatterns(rootFolder, (await getTestPatterns(rootFolder, type, traceFn)).patterns);
+// the groups of a run that names no files
+const getUsualGroups = (cfg, type) =>
+  (type === 'browser' ? ['browser', 'tests'] : [type, 'cli', 'tests']).filter(name =>
+    getGroup(cfg, name)
+  );
+
+const toReferences = names => names.map(name => '@' + name);
 
 // a Windows shell can pass a single-quoted argument on with its quotes
 const quotedPattern = /^(['"]).*\1$/;
 
-export const noFilesMessage = async (files, rootFolder, type, headline = 'No files found.') => {
-  const {patterns, source} = files.length
-      ? {patterns: files, source: 'the command line'}
-      : await getTestPatterns(rootFolder, type || runtime.name),
-    lines = [headline, `Patterns from ${source}:`];
-  if (!patterns.length) lines.push('  none');
+const describePatterns = (headline, patterns) => {
+  const lines = [headline];
   let unquoted = null;
-  for (const pattern of patterns) {
+  for (const [pattern, note] of patterns) {
     if (!quotedPattern.test(pattern)) {
-      lines.push('  ' + pattern);
+      lines.push('  ' + pattern + (note ? ': ' + note : ''));
       continue;
     }
     lines.push('  ' + pattern + ' (arrived with its quotes)');
@@ -170,6 +121,92 @@ export const noFilesMessage = async (files, rootFolder, type, headline = 'No fil
   }
   return lines.join('\n');
 };
+
+export class FileListError extends Error {
+  constructor(problems) {
+    super(describePatterns('Cannot tell which test files to run:', problems));
+    this.name = 'FileListError';
+  }
+}
+
+export const resolvePatterns = async (rootFolder, patterns, type = runtime.name) => {
+  const {cfg} = await readConfig(rootFolder),
+    usual = toReferences(getUsualGroups(cfg, type)),
+    problems = new Map(),
+    fail = (entry, note) => (problems.set(entry, note), new Set());
+
+  let usualFiles = null;
+  const getUsualFiles = async () =>
+    (usualFiles ??= await resolveList(usual, {isUsual: true, trail: []}));
+
+  const resolveGroup = (name, {isUsual, trail}) => {
+    const list = getGroup(cfg, name),
+      entry = '@' + name;
+    if (!list) {
+      const names = Object.keys(cfg).filter(key => getGroup(cfg, key));
+      return fail(entry, 'no such group, there are ' + toReferences(names).join(', '));
+    }
+    if (trail.includes(name)) {
+      const loop = [...trail.slice(trail.indexOf(name)), name];
+      return fail(entry, 'contains itself, ' + toReferences(loop).join(' -> '));
+    }
+    if (list[0][0] === '!')
+      return fail(entry, 'starts with an exclusion, and has no files before it');
+    return resolveList(list, {isUsual, trail: [...trail, name]});
+  };
+
+  // `excludedFrom`: the files that an exclusion takes from
+  const resolveItem = async (item, {isUsual}, excludedFrom) => {
+    const {files, folder, problem} = await findFiles(rootFolder, item);
+    if (problem) return fail(item, problem);
+    if (files) return new Set(files);
+    const isInside = name => folder === '.' || name.startsWith(folder + '/');
+    if (excludedFrom) return new Set([...excludedFrom].filter(isInside));
+    if (isUsual) return fail(item, 'a folder, name the files in it, such as ' + folder + '/*.js');
+    const inside = new Set([...(await getUsualFiles())].filter(isInside));
+    return inside.size ? inside : fail(item, 'no test files in this folder');
+  };
+
+  const resolveList = async (list, context) => {
+    let result = new Set();
+    for (const entry of list) {
+      const isExclusion = entry[0] === '!',
+        item = isExclusion ? entry.slice(1) : entry,
+        files = await (item[0] === '@'
+          ? resolveGroup(item.slice(1), context)
+          : resolveItem(item, context, isExclusion ? result : null));
+      result = isExclusion ? result.difference(files) : result.union(files);
+    }
+    return result;
+  };
+
+  const result = await resolveList(patterns[0]?.[0] === '!' ? [...usual, ...patterns] : patterns, {
+    isUsual: false,
+    trail: []
+  });
+  if (problems.size) throw new FileListError(problems);
+  return [...result].map(name => path.normalize(name));
+};
+
+export const resolveTests = async (rootFolder, type, traceFn) => {
+  const {cfg} = await readConfig(rootFolder, traceFn);
+  return resolvePatterns(rootFolder, toReferences(getUsualGroups(cfg, type)), type);
+};
+
+export const noFilesMessage = async (files, rootFolder, type, headline = 'No files found.') => {
+  const {cfg, source} = await readConfig(rootFolder),
+    patterns = files.length
+      ? files
+      : getUsualGroups(cfg, type || runtime.name).flatMap(name => getGroup(cfg, name));
+  return describePatterns(
+    headline + '\nPatterns from ' + (files.length ? 'the command line' : source) + ':',
+    (patterns.length ? patterns : ['none']).map(pattern => [pattern])
+  );
+};
+
+/** Prints what ended a run. A wrong list of files is the user's to mend, so it has no stack. */
+export const printFatal = error =>
+  error instanceof FileListError ? console.log(error.message) : console.error('ERROR:', error);
 
 export const runtime = {name: 'unknown', getEnvVar: () => undefined};
 
@@ -391,8 +428,9 @@ export const initReporter = async (getReporter, setReporter, flags) => {
 };
 
 export const initFiles = (files, rootFolder, type) => {
-  if (files.length) return resolvePatterns(rootFolder, files);
-  return resolveTests(rootFolder, type || runtime.name);
+  type ||= runtime.name;
+  if (files.length) return resolvePatterns(rootFolder, files, type);
+  return resolveTests(rootFolder, type);
 };
 
 export const showInfo = (options, files) => {
