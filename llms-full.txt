@@ -285,7 +285,7 @@ Beyond `registerTesterMethod`, two exports let code that does not receive `t` ro
 - `getTester()` returns the innermost running `Tester` (top of the active test stack), or `null` outside a test.
 - `Tester.reportAssertion({ok, message?, marker?, operator?, expected?, actual?})` reports an assertion using an externally captured `marker`, so the reported source location is the caller's, not the adapter's. With no `operator`/`expected`/`actual` it behaves like `assert`/`ok`.
 
-`index.js` installs an invariant host at `globalThis[Symbol.for('tape6.invariant.host.v1')]` (`{version, report(assertion)}`) at module load. This is the coordination point for the planned zero-dependency `tape-six-invariant` package, whose `check()` calls materialize as real assertions on the current test under a tape6 run and are inert/configurable otherwise. See `dev-docs/sister-assert-library.md`.
+`index.js` installs an invariant host at `globalThis[Symbol.for('tape6.invariant.host.v1')]` (`{version, report(assertion)}`) at module load. This is the coordination point for the zero-dependency `tape-six-invariant` package, whose `check()` calls materialize as real assertions on the current test under a tape6 run and are inert/configurable otherwise.
 
 ## Configuring tests
 

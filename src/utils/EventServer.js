@@ -13,7 +13,7 @@ const SCOPE_EVENTS = new Set(['test', 'end', 'terminated']);
 
 // Two planes: DATA (worker -> reporter, the report()/close() event-ordering
 // machinery) and CONTROL (reporter/runner -> worker, a single `terminate`
-// delivered per transport by destroyTask). See dev-docs/worker-control-channel.md.
+// delivered per transport by destroyTask). See ARCHITECTURE.md § Worker control channel.
 export class EventServer {
   #owedTimeouts = new Set();
   #fileNames = {};

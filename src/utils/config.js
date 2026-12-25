@@ -228,7 +228,7 @@ export const getTimeoutValue = () =>
 
 // Grace period a worker gets to drain (run cleanup hooks, flush) after a
 // `terminate` is issued, before the parent force-kills it where the transport
-// allows. See dev-docs/worker-control-channel.md.
+// allows. See ARCHITECTURE.md § Worker control channel.
 export const getGraceTimeout = () => readTimeoutEnv('TAPE6_GRACE_TIMEOUT', DEFAULT_GRACE_TIMEOUT);
 
 // Optional wall-clock budget per file, counted from its first report (Layer 2 termination);

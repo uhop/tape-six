@@ -50,7 +50,7 @@ export class Reporter {
 
   // `terminating` is remembered so a test that starts after the terminate stops
   // too — closes the race where `terminate` lands mid-startup. Cleanup
-  // (finally / afterEach / afterAll) still runs. See dev-docs/worker-control-channel.md.
+  // (finally / afterEach / afterAll) still runs. See ARCHITECTURE.md § Worker control channel.
   terminate() {
     this.terminating = true;
     for (let state = this.state; state; state = state.parent) {

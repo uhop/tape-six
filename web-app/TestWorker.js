@@ -54,7 +54,7 @@ export class TestWorker extends EventServer {
     }
     // in-page JS can't force-kill a hung iframe script — iframe removal after
     // graceTimeout is a best-effort backstop; a real kill needs a driver
-    // (puppeteer / playwright). See dev-docs/worker-control-channel.md.
+    // (puppeteer / playwright). See ARCHITECTURE.md § Worker control channel.
     if (this.graceTimers[id]) return;
     const iframe = document.getElementById(iframeId(id));
     if (!iframe) return;

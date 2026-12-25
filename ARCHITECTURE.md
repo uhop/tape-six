@@ -119,8 +119,9 @@ skills/               # Agent Skills (agentskills.io) shipped to consumers via n
   declared as an `interface` in `index.d.ts` so TS module-augmentation works naturally. Ambient
   integrations use `getTester()` (current `Tester` or `null`) and
   `Tester.reportAssertion({ok, message, marker, …})` to report into the running test; `index.js`
-  installs an invariant host at `globalThis[Symbol.for('tape6.invariant.host.v1')]` (see
-  `dev-docs/sister-assert-library.md`).
+  installs an invariant host at `globalThis[Symbol.for('tape6.invariant.host.v1')]` for the
+  `tape-six-invariant` package. It installs the host at module load, since that package looks for it
+  once, when it is imported.
 
 ### Hooks
 
@@ -193,7 +194,8 @@ Node objects. Registration is static (`tape6.server.plugins` config + `--plugin`
 (`PUT`/`DELETE /--plugins`, contained to rootFolder-relative modules; `--no-remote-plugins`
 disables). `--h2` switches to `http2.createSecureServer({allowHTTP1: true})` with a cert ladder
 (`TAPE6_CERT`/`TAPE6_KEY` → cached openssl self-signed) — Node-only server mode, needed for browser
-`fetch()` upload streaming (Chromium, h2/h3-only). Full design: `dev-docs/pluggable-test-server.md`.
+`fetch()` upload streaming (Chromium, h2/h3-only). For the plugin contract, see the wiki's
+[tape6-server page](https://github.com/uhop/tape-six/wiki/Utility-%E2%80%90-tape6%E2%80%90server).
 
 The client half of the control plane ships as `src/utils/controlFetch.js` (`createControlFetch`,
 `isProtocolMismatch`): every control request carries a 3s hard deadline (a dying listener can accept
@@ -213,7 +215,7 @@ the per-task BrowserContext + Page lifecycle driven by the page `close` event, i
 cooperative drain + `graceTimeout` force-kill), and `src/driver/cli.js` (`runDriverCli` — the whole
 driver-bin flow; it self-launches this package's own `bin/tape6-server.js` for `--start-server`).
 Core tests the kit with a fake driver (`tests/cli/`); real browsers are exercised by the providers'
-own suites. Full design: `dev-docs/browser-driver-kit.md`.
+own suites.
 
 ### Worker control channel
 
@@ -246,7 +248,21 @@ first touch; an aggregating reporter counts pre-stamped worker events by their o
 terminated sibling's early-delivered `stopTest` cannot skip-poison the hub chain and mask a
 still-buffered failure as skipped. The in-tree proc runner (`src/runners/proc/`) implements it over
 the child's stdin, and each `tape-six-*` provider implements the same contract for its own
-transport. See `dev-docs/worker-control-channel.md`.
+transport.
+
+How each transport asks a worker to stop, and what it does when the grace period runs out:
+
+| Worker                               | Request                                   | After the grace period                                             |
+| ------------------------------------ | ----------------------------------------- | ------------------------------------------------------------------ |
+| `tape6`: a worker thread             | A message                                 | Calls `worker.terminate()`                                         |
+| `tape6-seq`: the same process        | `Reporter.terminate()`                    | Nothing: the test shares the runner's process                      |
+| `tape6-proc`: a subprocess           | A line on the child's stdin, then its end | Sends `SIGTERM`, then `SIGKILL` after another grace period         |
+| A page under Puppeteer or Playwright | A `tape6-terminate` message               | The driver closes the page's context                               |
+| A page of the web UI                 | A `tape6-terminate` message               | Removes the frame. No script in a page can stop another that hangs |
+
+A `tape6-proc` child stays alive after its last event until its stdin closes, so the runner has read
+the whole report before the child exits. When the runner dies, the closed stdin asks the child to
+stop, and a watchdog ends a child that hangs.
 
 ### Deep equality
 

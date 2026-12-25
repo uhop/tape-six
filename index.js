@@ -34,8 +34,7 @@ import defer from './src/utils/defer.js';
 import {setInterval, clearInterval, queueMicrotask} from './src/utils/real-timers.js';
 import TapReporter from './src/reporters/TapReporter.js';
 
-// Must be at module load, not init(): tape-six-invariant snapshots hasHost at
-// import. See dev-docs/sister-assert-library.md.
+// Must be at module load, not init(): tape-six-invariant snapshots hasHost at import.
 globalThis[Symbol.for('tape6.invariant.host.v1')] ||= {
   version: 1,
   report(assertion) {
@@ -219,7 +218,7 @@ const init = async () => {
 
   if (isBrowser && typeof window.addEventListener == 'function') {
     // Control plane: the parent page posts `tape6-terminate` to drain a running
-    // test; there is no in-page force-kill — see dev-docs/worker-control-channel.md.
+    // test; there is no in-page force-kill — see ARCHITECTURE.md § Worker control channel.
     window.addEventListener('message', event => {
       if (event.data?.type === 'tape6-terminate') getReporter()?.terminate();
     });
@@ -228,7 +227,7 @@ const init = async () => {
   // Control plane (proc transport): a child spawned by tape6-proc is
   // marked with TAPE6_CONTROL. Open the stdin control channel so the parent
   // can drain / terminate it, and so it stays alive after `end` until told to
-  // exit — see dev-docs/worker-control-channel.md.
+  // exit — see ARCHITECTURE.md § Worker control channel.
   const controlled =
     (isDeno && Deno.env.get('TAPE6_CONTROL')) ||
     (isBun && Bun.env.TAPE6_CONTROL) ||

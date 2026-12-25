@@ -62,7 +62,7 @@ export interface EventServerOptions {
  * Two planes: DATA (worker → reporter — the `report()`/`close()`
  * event-ordering machinery) and CONTROL (reporter/runner → worker — a
  * single `terminate` delivered per transport by `destroyTask`). See
- * dev-docs/worker-control-channel.md.
+ * ARCHITECTURE.md § Worker control channel.
  *
  * Subclasses implement the two transport hooks: `makeTask` and
  * `destroyTask`.

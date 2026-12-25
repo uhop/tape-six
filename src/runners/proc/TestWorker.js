@@ -34,7 +34,7 @@ export class TestWorker extends EventServer {
         process.execPath,
         [...runFileArgs, ...self.options.runFileArgs, fileURLToPath(testName)],
         {
-          // stdin is the control channel — see dev-docs/worker-control-channel.md
+          // stdin is the control channel — see ARCHITECTURE.md § Worker control channel
           stdio: 'pipe',
           env: {
             ...process.env,

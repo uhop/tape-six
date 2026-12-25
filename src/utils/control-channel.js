@@ -4,7 +4,7 @@ import {setTimeout} from './real-timers.js';
 // Control plane, child side (proc transport). A proc-spawned child is an
 // ordinary test file run by this runtime; tape6-proc marks it with
 // TAPE6_CONTROL and talks to it over stdin (line-delimited, mirroring the JSONL
-// data plane). The contract — see dev-docs/worker-control-channel.md:
+// data plane). The contract — see ARCHITECTURE.md § Worker control channel:
 //   - The pending stdin read keeps the event loop open, so the child stays
 //     alive after emitting its top-level `end` and the parent decides when it
 //     exits. That parent-driven exit is what closes the Bun stdout-flush race
