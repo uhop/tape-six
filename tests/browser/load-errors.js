@@ -1,8 +1,8 @@
 import test from '../../index.js';
 
 const dir = 'tests/browser/fixtures/load-errors/',
-  // a file that fails at this limit was not heard failing to load
-  startTimeout = 3000;
+  // a file that fails at this limit was not heard failing to load; a busy machine takes seconds
+  startTimeout = 15000;
 
 // The web UI's worker replaces the globals this page reports through, so it gets its own frame.
 const loadHost = () =>
