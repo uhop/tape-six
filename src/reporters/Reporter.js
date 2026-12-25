@@ -17,10 +17,27 @@ export class Reporter {
 
   writeOut(...args) {
     if (isBun) {
-      process.stdout.write(args.map(a => (typeof a == 'string' ? a : String(a))).join(' ') + '\n');
+      this.send(
+        process.stdout,
+        args.map(a => (typeof a == 'string' ? a : String(a))).join(' ') + '\n'
+      );
     } else {
       (this.console || console).log(...args);
     }
+  }
+
+  send(output, text) {
+    if (isBun) {
+      this.lastSent = new Promise(resolve => output.write(text, resolve));
+    } else {
+      output.write(text);
+    }
+  }
+
+  // Bun calls back an empty write before the earlier ones are out, and end() would make a
+  // late write of an abandoned body throw
+  flush() {
+    return isBun ? this.lastSent : new Promise(resolve => process.stdout.write('', resolve));
   }
 
   get signal() {

@@ -338,7 +338,7 @@ const testRunner = async () => {
     }
     if (settings.ownsProcess && hasAbandonedTests()) {
       // an abandoned body's timers would keep the process alive
-      await new Promise(resolve => process.stdout.write('', resolve));
+      await reporter.flush();
       process.exit();
     }
   } finally {

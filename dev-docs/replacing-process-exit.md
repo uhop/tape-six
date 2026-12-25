@@ -32,9 +32,9 @@ await new Promise(resolve => process.stdout.write('', resolve));
 process.exitCode = hasFailed ? 1 : 0;
 ```
 
-The empty-string `write('')` enqueues a callback that resolves only after all previously buffered
-data has been written. Awaiting it guarantees the output is complete before the exit code is set and
-the function returns.
+On Node and Deno, the callback of the empty `write('')` runs after all earlier output is written. On
+Bun it runs at once, while earlier output still waits, so there the output is complete only because
+the process exits naturally: Bun writes out what is left before it ends.
 
 ## Conversion pattern
 
@@ -71,6 +71,11 @@ The key changes:
 
 Not every `process.exit()` should be replaced. Keep it in these cases:
 
+- **A run that abandoned a test body** &mdash; the body's timers would keep the process alive, so a
+  direct run and `tape6-seq` call `process.exit()` after their report. They wait for
+  `reporter.flush()` first. On Bun it waits for the callback of the report's last line, since an
+  empty write proves nothing there. Don't replace it with `process.stdout.end()`: a late write from
+  the abandoned body would then throw and end the process before its report is out.
 - **`uncaughtException` handler** — the process is in an undefined state; it should terminate
   immediately.
 - **Fatal server errors** — e.g., `EACCES` or `EADDRINUSE` on `server.listen()`. The process cannot

@@ -131,10 +131,10 @@ export class TTYReporter extends Reporter {
   }
   out(text, noIndent) {
     if (noIndent) {
-      this.output.write(text + '\n');
+      this.send(this.output, text + '\n');
     } else {
       const indent = '  '.repeat(Math.max(0, this.visibleDepth));
-      this.output.write(indent + text + '\n');
+      this.send(this.output, indent + text + '\n');
     }
     ++this.lines;
     return this;

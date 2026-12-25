@@ -120,7 +120,7 @@ const main = async () => {
     fail: hasFailed
   });
 
-  await new Promise(r => process.stdout.write('', r));
+  await reporter.flush();
   process.exitCode = hasFailed ? 1 : 0;
   // the timers of an abandoned body or of a file stuck loading would keep the process alive
   if (hasAbandonedTests() || worker.timedOutTasks.size) process.exit();

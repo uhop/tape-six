@@ -17,20 +17,8 @@ export const RUNNERS = [
   {label: 'proc runner', bin: PROC}
 ];
 
-// Spawns the runner and reports what the operating system saw. The runner
-// decides its own verdict, so nothing in-process can stand in for this: the
-// 1.16.3 bug reported success through the very path that was broken, and
-// tape-six's own suite runs `--flags FO`, so a green run was not proof.
-// With no `bin`, the one file runs directly. `timeout` caps a run that hangs: `killed` says so.
-export const runSuite = async ({
-  bin,
-  files,
-  flags,
-  par,
-  env: extraEnv,
-  cwd = root,
-  timeout = 0
-}) => {
+// With no `bin`, the one file runs directly.
+export const suiteCommand = ({bin, files, flags, par, env: extraEnv, cwd = root}) => {
   const isDeno = typeof Deno == 'object',
     cmd = isDeno ? Deno.execPath() : process.execPath,
     // Deno children don't inherit the parent's permissions
@@ -48,7 +36,17 @@ export const runSuite = async ({
     TAPE6_PAR: String(par),
     ...extraEnv
   });
-  const result = await run(cmd, args, {cwd, env, timeout}).catch(error => error);
+  return {cmd, args, options: {cwd, env}};
+};
+
+// Spawns the runner and reports what the operating system saw. The runner
+// decides its own verdict, so nothing in-process can stand in for this: the
+// 1.16.3 bug reported success through the very path that was broken, and
+// tape-six's own suite runs `--flags FO`, so a green run was not proof.
+// `timeout` caps a run that hangs: `killed` says so.
+export const runSuite = async ({timeout = 0, ...suite}) => {
+  const {cmd, args, options} = suiteCommand(suite),
+    result = await run(cmd, args, {...options, timeout}).catch(error => error);
   return {
     code: result.code === undefined ? 0 : result.code,
     stdout: result.stdout || '',
