@@ -178,6 +178,8 @@ export class State {
     this.asserts = this.skipped = this.failed = 0;
     // direct assertions in this state only — not bumped by updateParent, used by t.plan()
     this.localAsserts = 0;
+    // top-level tests under a name filter: a file's `end` event brings them to the runner
+    this.matched = this.registered = 0;
     this.stopTest = false;
     // a bail-out aborts the run without failing an assertion, so `failed` never
     // sees it — the verdict needs its own channel or the run reports success
@@ -212,6 +214,8 @@ export class State {
     this.parent.asserts += this.asserts;
     this.parent.skipped += this.skipped;
     this.parent.failed += this.failed;
+    this.parent.matched += this.matched;
+    this.parent.registered += this.registered;
   }
 
   #beforeAllRun = null;
@@ -341,6 +345,10 @@ export class State {
     }
 
     switch (event.type) {
+      case 'end':
+        this.matched += event.matched || 0;
+        this.registered += event.registered || 0;
+        break;
       case 'assert':
         if (isFailed && this.failOnce && !this.skip) event.stopTest = true;
         break;

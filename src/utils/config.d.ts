@@ -152,6 +152,8 @@ export interface RunnerOptions {
   flags: RunnerFlags;
   parallel: number;
   files: string[];
+  /** The text of `--filter` or `TAPE6_FILTER`, set for a runner that lists `--filter` in its options. */
+  filter?: string;
   /** Raw parsed option values, keyed by canonical option name. */
   optionFlags: Record<string, any>;
 }

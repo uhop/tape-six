@@ -22,7 +22,7 @@ The `tape6` runner / `npm test` script exists for **orchestration**: parallel ex
 - **`npm run ts-check`** — TypeScript-only typecheck pass (`tsc --noEmit`); complements the runtime test runs.
 - **`npm run lint`** — prettier check.
 
-A single file can be run directly without the runner: `node tests/test-foo.js` (or `bun run`, `deno run -A`). Fastest path when iterating on one file; the worker-thread runner adds overhead for single-file runs.
+A single file can be run directly without the runner: `node tests/test-foo.js` (or `bun run`, `deno run -A`). Fastest path when iterating on one file; the worker-thread runner adds overhead for single-file runs. To run one test of a slow file, give a part of its name: `TAPE6_FILTER='last line' node tests/test-foo.js`.
 
 All test scripts pass `--flags FO` by default.
 

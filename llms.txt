@@ -234,6 +234,8 @@ node test-file.js          # run single file directly
 npx tape6 --flags FO       # run all configured tests, show failures only + fail once
 npx tape6 tests/test-a.js '@dom'   # run a file and a named group of the config
 npx tape6 '!@dom'          # run the configured tests without a group
+npx tape6 --filter 'last line'     # run the tests whose names contain the text
+TAPE6_FILTER='last line' node test-file.js   # the same for one file
 npx tape6-seq              # run sequentially (no worker threads)
 npx tape6-proc --flags FO  # run each file in its own subprocess
 npx tape6-server --trace   # start browser test server
@@ -264,6 +266,7 @@ Full plugin contract: llms-full.txt § Test server plugins and embedding.
 
 - `TAPE6_FLAGS` — flags string.
 - `TAPE6_PAR` — number of parallel workers.
+- `TAPE6_FILTER` — run only the top-level tests whose names contain this text, case respected; same as `--filter`. The report ends with `filter "text": 1 of 7 tests matched`, and a run with no match fails.
 - `TAPE6_TAP` — force TAP reporter (any non-empty value).
 - `TAPE6_JSONL` — force JSONL reporter (any non-empty value): one JSON event per line; each test's `end` event carries `fail`, `skip`, `todo`, and `diffTime` (ms), the source for per-test outcome and timing. The command line's only way to select it; the `J` flag is web-app only.
 - `TAPE6_MIN` — force minimal reporter (any non-empty value).

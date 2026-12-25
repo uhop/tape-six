@@ -32,6 +32,7 @@ import {
 import {isStopTest} from './src/State.js';
 import {selectTimer} from './src/utils/timer.js';
 import defer from './src/utils/defer.js';
+import {selectTests, reportFilter} from './src/utils/name-filter.js';
 import {setInterval, clearInterval, queueMicrotask} from './src/utils/real-timers.js';
 import TapReporter from './src/reporters/TapReporter.js';
 
@@ -65,7 +66,8 @@ const init = async () => {
     isBrowser = typeof window == 'object' && !!window.location,
     options = {};
 
-  let flags = '';
+  let flags = '',
+    filter = '';
 
   if (isBrowser) {
     if (typeof window.__tape6_flags == 'string') {
@@ -75,10 +77,13 @@ const init = async () => {
     }
   } else if (isDeno) {
     flags = Deno.env.get('TAPE6_FLAGS') || '';
+    filter = Deno.env.get('TAPE6_FILTER') || '';
   } else if (isBun) {
     flags = Bun.env.TAPE6_FLAGS || '';
+    filter = Bun.env.TAPE6_FILTER || '';
   } else if (isNode) {
     flags = process.env.TAPE6_FLAGS || '';
+    filter = process.env.TAPE6_FILTER || '';
   }
 
   for (let i = 0; i < flags.length; ++i) {
@@ -243,7 +248,7 @@ const init = async () => {
   // a direct run: no runner set the reporter, and no parent ends the process
   const ownsProcess = isCli && startsReporter && !controlled;
 
-  return {options, isBrowser, isBun, isDeno, isNode, isCli, ownsProcess};
+  return {options, filter, isBrowser, isBun, isDeno, isNode, isCli, ownsProcess};
 };
 
 const getTestFileName = ({isBrowser, isBun, isDeno, isNode}) => {
@@ -284,7 +289,7 @@ const testRunner = async () => {
     });
     const settings = await settingsRun;
 
-    const {isBrowser, isCli} = settings,
+    const {isBrowser, isCli, filter} = settings,
       reporter = getReporter(),
       testFileName = getTestFileName(settings);
 
@@ -304,13 +309,18 @@ const testRunner = async () => {
     clearAfterEach();
     reporter.state.isBeforeAllUsed = false;
 
-    const currentState = reporter.state;
+    const currentState = reporter.state,
+      counts = {matched: 0, registered: 0};
 
     for (;;) {
       const tests = getTests();
       if (!tests.length) break;
       clearTests();
-      const canContinue = await runTests(tests);
+      const selected = filter ? selectTests(tests, filter, currentState) : tests;
+      counts.registered += tests.length;
+      counts.matched += selected.length;
+      // with no match, the hooks of the file don't run either
+      const canContinue = !selected.length || (await runTests(selected));
       if (!canContinue) break;
       await new Promise(resolve => defer(resolve));
     }
@@ -321,6 +331,8 @@ const testRunner = async () => {
       reportHookError(reporter, 'afterAll', error);
     }
 
+    if (settings.ownsProcess) reportFilter(reporter, filter, counts, reporter.state?.stopTest);
+
     // a bail-out aborts the run without failing an assertion — without the flag
     // a directly-run file exits 0 on it
     const runHasFailed = reporter.state?.failed > 0 || reporter.state?.bailedOut;
@@ -329,7 +341,8 @@ const testRunner = async () => {
       type: 'end',
       test: 0,
       name: testFileName ? 'FILE: /' + testFileName : '',
-      fail: runHasFailed
+      fail: runHasFailed,
+      ...(filter && counts)
     });
 
     if (!getConfiguredFlag() && runHasFailed) {

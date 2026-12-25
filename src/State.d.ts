@@ -70,6 +70,9 @@ export class State {
   failed: number;
   /** Direct assertions in this state only — `t.plan()`'s comparison basis. */
   localAsserts: number;
+  /** Under a name filter: the top-level tests whose names matched, and all of them. */
+  matched: number;
+  registered: number;
   stopTest: boolean;
   /**
    * Set on every state in the chain by a `bail-out`. A bail-out aborts the run

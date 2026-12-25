@@ -65,6 +65,8 @@ src/                  # Source code
 │   ├── controlFetch.js    # Control-plane client: 3s deadline + scoped TLS trust ladder (for tape-six-* browser providers)
 │   ├── controlFetch.d.ts  # Type declarations for controlFetch.js
 │   ├── control-channel.js # Control plane, child side (proc transport): stdin terminate protocol
+│   ├── name-filter.js     # `--filter` / `TAPE6_FILTER`: picks a file's top-level tests, reports a partial run
+│   ├── name-filter.d.ts   # Type declarations for name-filter.js
 │   ├── find-files.js # One entry of a file list → files, a folder, or a problem (the runtime's `fs.glob`)
 │   ├── find-files.d.ts    # Type declarations for find-files.js
 │   ├── capture-console.js  # Console capture for test output isolation
@@ -169,6 +171,10 @@ Each runtime-specific runner:
    pattern) and exits 1.
 3. Spawns worker threads to run test files in parallel.
 4. Aggregates results and reports via the configured reporter.
+
+With `--filter` or `TAPE6_FILTER`, `index.js` picks the tests of each file by name, and the file's
+`end` event carries `matched` and `registered`. `State` adds them up, so the runner can report how
+partial the run was, and fail it when nothing matched.
 
 `tape6-seq` runs tests sequentially in the same process (no workers).
 

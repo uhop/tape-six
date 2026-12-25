@@ -621,6 +621,25 @@ npx tape6 --flags FO tests/test-foo.js tests/test-bar.js
 npx tape6-seq --flags FO tests/test-foo.js tests/test-bar.js
 ```
 
+### One test of a file
+
+Name a part of the test's name, with no edit to the file:
+
+```bash
+TAPE6_FILTER='last line' node tests/test-foo.js
+npx tape6 --filter 'last line' tests/test-foo.js
+npx tape6 --filter 'last line'                    # in all configured files
+```
+
+- The filter picks top-level tests whose names contain the text, with case respected. A matching
+  test runs with its embedded tests; an embedded test can't be picked by itself.
+- The report ends with a line such as `filter "last line": 1 of 7 tests matched`, so a partial run
+  can't pass for a full one. Run the whole suite before you call the work done.
+- When no name matches in any file, the run fails with `No test matches "last line"`.
+- A file with no match runs none of its hooks. A matching `test.skip()` counts as a match.
+- `--filter` wins over `TAPE6_FILTER`. The web app and the browser drivers use neither.
+- A test that starts `tape-six` in another process passes the variable on, unless it clears it.
+
 ### Typical package.json scripts
 
 ```json
@@ -662,6 +681,7 @@ When multiple `--flags` are given, the last one wins. To see which files are bei
 | Option            | Effect                                                                |
 | ----------------- | --------------------------------------------------------------------- |
 | `--par N`         | Limit `tape6` to `N` parallel workers (default: number of CPU cores). |
+| `--filter TEXT`   | Run only the tests whose names contain `TEXT`.                        |
 | `--info`          | Print the resolved test config (file lists, env, importmap) and exit. |
 | `--self`          | Print the path to the runner's own entry script (used in scripts).    |
 | `--help`, `-h`    | Show usage.                                                           |
@@ -674,6 +694,8 @@ forms.
 
 - `TAPE6_FLAGS` — flags string (alternative to `--flags`).
 - `TAPE6_PAR` — number of parallel workers.
+- `TAPE6_FILTER` — run only the tests whose names contain this text (alternative to `--filter`). It
+  works for a file run directly too. See [One test of a file](#one-test-of-a-file).
 - `TAPE6_TAP` — force TAP output format.
 - `TAPE6_JSONL` — force JSONL output format: one JSON event per line. Each test's `end` event
   carries `fail`, `skip`, `todo`, and `diffTime`, the test's duration in milliseconds, so this is

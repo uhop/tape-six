@@ -199,7 +199,7 @@ export class TTYReporter extends Reporter {
         this.onTerminated(event, 'reportInternal');
         break;
       case 'comment':
-        if (!this.failureOnly) {
+        if (!this.failureOnly || event.always) {
           const message = event.name || 'empty comment';
           for (const line of message.split(/\r?\n/)) {
             this.out(this.blue(this.italic(line)));

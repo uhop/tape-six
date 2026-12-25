@@ -350,6 +350,17 @@ export const processArgs = argOptions => {
   return result;
 };
 
+// children read their settings from the environment
+const setEnvVar = (name, value) => {
+  if (runtime.name === 'deno') {
+    Deno.env.set(name, value);
+  } else if (runtime.name === 'bun') {
+    Bun.env[name] = value;
+  } else {
+    process.env[name] = value;
+  }
+};
+
 export const getOptions = extraOptions => {
   const args = processArgs({
     '--flags': {
@@ -371,12 +382,12 @@ export const getOptions = extraOptions => {
   const flags = args.flags['--flags'],
     options = {flags: {flags}, parallel: 1, files: args.files, optionFlags: args.flags};
 
-  if (runtime.name === 'deno') {
-    Deno.env.set('TAPE6_FLAGS', flags);
-  } else if (runtime.name === 'bun') {
-    Bun.env.TAPE6_FLAGS = flags;
-  } else {
-    process.env.TAPE6_FLAGS = flags;
+  setEnvVar('TAPE6_FLAGS', flags);
+
+  // a runner that takes no `--filter` runs everything, and says nothing of the variable
+  if ('--filter' in args.flags) {
+    options.filter = args.flags['--filter'] ?? (runtime.getEnvVar('TAPE6_FILTER') || '');
+    setEnvVar('TAPE6_FILTER', options.filter);
   }
 
   for (let i = 0; i < flags.length; ++i) {
@@ -448,6 +459,7 @@ export const showInfo = (options, files) => {
   console.log('Runtime: ', runtime.name);
   console.log('Reporter:', reporterType);
   console.log('Parallel:', options.parallel);
+  if (options.filter) console.log('Filter:  ', options.filter);
 
   const names = Object.keys(options.flags),
     width = names.reduce((max, name) => Math.max(max, name.length), 0) + 1;

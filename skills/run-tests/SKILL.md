@@ -51,7 +51,7 @@ The `tape6` runner exists only for **orchestration**: parallel execution via wor
 
    Per-environment globs (`cli`, `node`, `bun`, `deno`, `browser`) are additive on top of `tests`. Use them when a test imports environment-specific APIs (e.g. `node:http` tests under `cli` so they don't run in the browser worker). Any other name is a group of your own, such as `"dom": ["/tests/dom/*.js"]`: run it with `npx tape6 '@dom'`, and leave it out with `npx tape6 '!@dom'`.
 
-4. **Verify**: `npm test`. To run a single file directly without the runner: `node tests/test-foo.js` (tape-six tests are directly executable; this is the fastest path when iterating on one file). Judge the run by its exit status, as [Reading the result](#reading-the-result) describes.
+4. **Verify**: `npm test`. To run a single file directly without the runner: `node tests/test-foo.js` (tape-six tests are directly executable; this is the fastest path when iterating on one file). To run one test of a slow file, give a part of its name: `TAPE6_FILTER='last line' node tests/test-foo.js`, or `npx tape6 --filter 'last line' tests/test-foo.js`. Run the whole suite before you finish. Judge the run by its exit status, as [Reading the result](#reading-the-result) describes.
 
 ## Default flags
 

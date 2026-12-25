@@ -23,6 +23,7 @@ import {
   hasAbandonedTests
 } from '../src/test.js';
 import {selectTimer} from '../src/utils/timer.js';
+import {reportFilter} from '../src/utils/name-filter.js';
 import {isStopTest} from '../src/State.js';
 
 import TestWorker from '../src/runners/seq/TestWorker.js';
@@ -54,6 +55,7 @@ const showHelp = () => {
     [
       ['--flags, -f <flags>', 'Set reporter flags (env: TAPE6_FLAGS)'],
       ['--par, -p <n>', 'Set parallelism level (env: TAPE6_PAR)'],
+      ['--filter <text>', 'Run the tests whose names hold the text (env: TAPE6_FILTER)'],
       ['--info', 'Show configuration info and exit'],
       ['--self', 'Print the path to this script and exit'],
       ['--help, -h', 'Show this help message and exit'],
@@ -68,6 +70,7 @@ const main = async () => {
   const currentOptions = getOptions({
     '--self': {fn: showSelf, isValueRequired: false},
     '--info': {isValueRequired: false},
+    '--filter': {isValueRequired: true},
     '--help': {aliases: ['-h'], fn: showHelp, isValueRequired: false},
     '--version': {aliases: ['-v'], fn: showVersion, isValueRequired: false}
   });
@@ -110,6 +113,8 @@ const main = async () => {
     worker.done = () => resolve();
     worker.execute(files);
   });
+
+  reportFilter(reporter, currentOptions.filter, reporter.state, worker.stopRequested);
 
   // stopRequested is only ever raised by a failure or a bail-out: reporting a
   // green run here would mean the failing event never reached the reporter
