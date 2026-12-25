@@ -107,9 +107,11 @@ tape-six/
   `utils/makeDeferred.js`, `utils/config.js`, `utils/timer.js`, and `test.js` from this package, so
   keep those modules and the names it imports from them.
 - Runner ↔ worker **control channel** (`EventServer.destroyTask`): `failOnce`/bail-out stop
-  in-flight workers (not just new scheduling), and an optional per-worker deadline
-  (`TAPE6_WORKER_TIMEOUT`, default 0/off) stops a hung worker. Workers drain cooperatively before a
-  force-kill after `TAPE6_GRACE_TIMEOUT` ms (default 5000). A test body is abandoned at its
+  in-flight workers (not just new scheduling). A task runs under one limit at a time: a start limit
+  (`TAPE6_WORKER_START_TIMEOUT`, default 30 s) until its file's first report, then an optional
+  deadline (`TAPE6_WORKER_TIMEOUT`, default 0/off) that stops a hung worker. A file stopped at its
+  start limit is torn down with no drain, since no test has run. Workers drain cooperatively before
+  a force-kill after `TAPE6_GRACE_TIMEOUT` ms (default 5000). A test body is abandoned at its
   `timeout` and when a `StopTest` escapes it to the top level (`abandonTests()`), never at the stop
   itself, so a body stopped at its own assert runs its `finally` before `afterAll`. A force-kill
   must finalize the task on the parent side — `close(id)` and a `terminated` event to unwind the

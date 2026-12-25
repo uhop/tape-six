@@ -1,5 +1,6 @@
 import {setTimeout, clearTimeout} from '../utils/real-timers.js';
 
+// the runner limits the load itself: see EventServer
 const DEFAULT_START_TIMEOUT = 5_000;
 
 const parseTimeout = value => {
@@ -16,32 +17,31 @@ const parseTimeout = value => {
 export const makeMessageHandler = (post, startTimeout) => {
   const timeout = parseTimeout(startTimeout);
 
-  const reportToParent = fileName => {
-    let timeoutBeforeStartId = setTimeout(() => {
-      post({type: 'test', test: 0, name: 'FILE: /' + fileName});
-      post({
-        name: `No tests found in ${timeout}ms`,
-        test: 0,
-        marker: new Error(),
-        operator: 'error',
-        fail: true
-      });
-      post({type: 'end', test: 0, name: 'FILE: /' + fileName, fail: true});
-    }, timeout);
-    return msg => {
-      if (timeoutBeforeStartId) {
-        clearTimeout(timeoutBeforeStartId);
-        timeoutBeforeStartId = null;
-      }
-      if ((msg.type === 'test' || msg.type === 'end') && !msg.test && !msg.name) {
-        msg.name = 'FILE: /' + fileName;
-      }
-      post(msg);
-    };
+  let currentReporter = null,
+    pendingTerminate = false,
+    hasReported = false,
+    noTestsTimer = null;
+
+  const reportToParent = fileName => msg => {
+    hasReported = true;
+    clearTimeout(noTestsTimer);
+    if ((msg.type === 'test' || msg.type === 'end') && !msg.test && !msg.name) {
+      msg.name = 'FILE: /' + fileName;
+    }
+    post(msg);
   };
 
-  let currentReporter = null,
-    pendingTerminate = false;
+  const reportNoTests = fileName => {
+    post({type: 'test', test: 0, name: 'FILE: /' + fileName});
+    post({
+      name: `No tests found in ${timeout}ms`,
+      test: 0,
+      marker: new Error(),
+      operator: 'error',
+      fail: true
+    });
+    post({type: 'end', test: 0, name: 'FILE: /' + fileName, fail: true});
+  };
 
   return async msg => {
     // a terminate can land before the reporter exists — remember it, apply at startup
@@ -59,6 +59,7 @@ export const makeMessageHandler = (post, startTimeout) => {
       setReporter(currentReporter);
       if (pendingTerminate) currentReporter.terminate();
       await import(msg.testName);
+      if (!hasReported) noTestsTimer = setTimeout(() => reportNoTests(msg.fileName), timeout);
     } catch (error) {
       post({type: 'test', test: 0});
       post({type: 'comment', name: 'fail to load: ' + error.message, test: 0});

@@ -92,7 +92,7 @@ Then open `http://localhost:3000/` (all browser tests) or `http://localhost:3000
 
 - **Sequential** (`npm run test:seq`) gives clean stack traces and avoids worker-thread overhead.
 - **Inspect resolved config** without running: `npx tape6 --info`.
-- **Heavy `beforeAll`** (Docker spawn, large fixture loads): set `TAPE6_WORKER_START_TIMEOUT=60000` (default 5 s).
+- **`No tests started in 30000ms`**: the file got stuck or is still loading. If it needs longer to load, set `TAPE6_WORKER_START_TIMEOUT=60000`. A slow `beforeAll` doesn't count.
 - **See which files are being picked up**: invert one flag with `node ./bin/tape6.js --flags fo` (lowercase shows passes too).
 
 ## Further reading

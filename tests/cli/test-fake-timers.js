@@ -31,16 +31,24 @@ test('a test that fakes timers still times out', {timeout: 120000, skip}, async 
 
 // a worker cleared its start timer with the faked clearTimeout, so it fired on a healthy file
 test('a file that fakes timers at load passes', {timeout: 60000, skip}, async t => {
-  for (const runner of RUNNERS) {
-    const {code, stdout} = await runSuite({
+  // room for a slow machine to start the file, and less than the test then waits
+  const plan = RUNNERS.map(runner => ({
+    runner,
+    pending: runSuite({
       bin: runner.bin,
       files: [dir + 'fakes-at-load.js'],
       flags: '',
       par: 1,
-      env: {TAPE6_WORKER_START_TIMEOUT: '300'},
+      env: {TAPE6_WORKER_START_TIMEOUT: '1500'},
       timeout: CAP
-    });
+    })
+  }));
+  for (const {runner, pending} of plan) {
+    const {code, stdout} = await pending;
     t.equal(code, 0, `${runner.label}: exits 0`);
-    t.notOk(/No tests found/.test(stdout), `${runner.label}: the start timer stays quiet`);
+    t.notOk(
+      /No tests (found|started)/.test(stdout),
+      `${runner.label}: the start timer stays quiet`
+    );
   }
 });

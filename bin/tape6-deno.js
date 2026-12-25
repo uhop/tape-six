@@ -104,6 +104,8 @@ const main = async () => {
 
   await new Promise(r => process.stdout.write('', r));
   process.exitCode = hasFailed ? 1 : 0;
+  // Deno can't stop a blocked worker, and its process would wait for that worker to end
+  if (worker.timedOutTasks.size) process.exit();
 };
 
 main().catch(error => console.error('ERROR:', error));

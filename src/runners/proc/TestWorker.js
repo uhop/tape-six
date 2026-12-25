@@ -161,6 +161,11 @@ export class TestWorker extends EventServer {
     const task = this.idToWorker[id];
     if (!task || task.terminating) return;
     task.terminating = true;
+    // closed at its start limit: no test has run, so there is nothing to drain
+    if (reason === 'done' && !task.started) {
+      this.#kill(id);
+      return;
+    }
     this.#sendTerminate(task.worker, reason);
     task.graceTimer = setTimeout(() => this.#kill(id), this.graceTimeout);
   }

@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 
+import {DEFAULT_START_LIMIT} from './EventServer.js';
 import {listing, wildToRe} from './listing.js';
 
 export const printVersion = commandName => {
@@ -205,6 +206,7 @@ export const getReporterFileName = type => {
   return reporterFileNames[reporterType] || reporterFileNames.tty;
 };
 
+// a file that has loaded without registering a test
 export const DEFAULT_START_TIMEOUT = 5_000;
 export const DEFAULT_GRACE_TIMEOUT = 5_000;
 
@@ -217,8 +219,10 @@ const readTimeoutEnv = (name, fallback) => {
   return timeout;
 };
 
-// Per-worker startup budget: how long a freshly spawned worker has to emit its
-// first event before it's declared dead on arrival.
+// How long a file has to start its first test: the runner's limit, and the shorter
+// default an in-process worker applies once the file has loaded.
+export const getStartLimit = () =>
+  readTimeoutEnv('TAPE6_WORKER_START_TIMEOUT', DEFAULT_START_LIMIT);
 export const getTimeoutValue = () =>
   readTimeoutEnv('TAPE6_WORKER_START_TIMEOUT', DEFAULT_START_TIMEOUT);
 
@@ -227,7 +231,8 @@ export const getTimeoutValue = () =>
 // allows. See dev-docs/worker-control-channel.md.
 export const getGraceTimeout = () => readTimeoutEnv('TAPE6_GRACE_TIMEOUT', DEFAULT_GRACE_TIMEOUT);
 
-// Optional wall-clock budget per worker/file (Layer 2 termination); 0 (default) disables it.
+// Optional wall-clock budget per file, counted from its first report (Layer 2 termination);
+// 0 (default) disables it.
 export const getWorkerTimeout = () => readTimeoutEnv('TAPE6_WORKER_TIMEOUT', 0);
 
 export const flagNames = Object.fromEntries(
@@ -357,6 +362,7 @@ export const getOptions = extraOptions => {
 
   // children ignore these; only the parent (EventServer) acts on them
   options.flags.graceTimeout = getGraceTimeout();
+  options.flags.startTimeout = getStartLimit();
   options.flags.workerTimeout = getWorkerTimeout();
 
   return options;

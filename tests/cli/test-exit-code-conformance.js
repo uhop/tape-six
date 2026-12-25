@@ -155,10 +155,10 @@ test('a file that declares no tests fails under every runner', {timeout: 60000},
       files: [NO_TESTS],
       flags: 'FO',
       par: 1,
-      env: {TAPE6_WORKER_START_TIMEOUT: '300'}
+      env: {TAPE6_WORKER_START_TIMEOUT: '1000'}
     });
     t.equal(code, 1, `${runner.label}: exits 1`);
-    t.matchString(stdout, /No tests found/, `${runner.label}: says why`);
+    t.matchString(stdout, /No tests (found|started)/, `${runner.label}: says why`);
   }
 });
 

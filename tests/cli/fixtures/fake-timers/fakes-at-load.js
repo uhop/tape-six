@@ -7,6 +7,6 @@ const realSetTimeout = globalThis.setTimeout;
 mock.timers.enable({apis: ['setTimeout']});
 
 test('waits past the start timer with timers faked at load', async t => {
-  await new Promise(resolve => realSetTimeout(resolve, 600));
+  await new Promise(resolve => realSetTimeout(resolve, 2000));
   t.pass('done');
 });

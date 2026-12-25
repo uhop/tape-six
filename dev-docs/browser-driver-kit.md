@@ -76,6 +76,10 @@ from today's sisters:
   reports afterward is dropped. Puppeteer's Firefox can deliver an uncaught error from the first
   moments of a file's first test (30 ms, measured) ahead of the file's first report, and that fails
   the file too.
+- Start limit: a page that stays silent, such as a file with no tests, fails its file at
+  `startTimeout`. The kit calls `armStartLimit(id)` right before it adds the iframe, so a browser
+  launch doesn't count. The base class closes the task then, and the page `'close'` that follows is
+  a no-op.
 - Per-task `BrowserContext` + `Page`; completion driven solely by the page `'close'` event (normal
   end, cooperative drain, and force-kill all funnel through it, so `close(id)` fires exactly once
   per task).

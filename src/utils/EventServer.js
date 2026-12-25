@@ -7,6 +7,7 @@ import {setTimeout, clearTimeout} from './real-timers.js';
 // in-browser web-app worker). CLI runners inject the env-configurable value
 // (TAPE6_GRACE_TIMEOUT) via getOptions(); see src/utils/config.js.
 const DEFAULT_GRACE_TIMEOUT = 5_000;
+export const DEFAULT_START_LIMIT = 30_000;
 
 const SCOPE_EVENTS = new Set(['test', 'end', 'terminated']);
 
@@ -16,13 +17,15 @@ const SCOPE_EVENTS = new Set(['test', 'end', 'terminated']);
 export class EventServer {
   #owedTimeouts = new Set();
   #fileNames = {};
-  #openedTasks = new Set();
+  // live tasks that have not opened their file yet
+  #startingTasks = new Set();
   constructor(reporter, numberOfTasks = 1, options = {}) {
     this.reporter = reporter;
     this.numberOfTasks = numberOfTasks;
     this.options = options;
 
     this.graceTimeout = options.graceTimeout > 0 ? options.graceTimeout : DEFAULT_GRACE_TIMEOUT;
+    this.startTimeout = options.startTimeout > 0 ? options.startTimeout : DEFAULT_START_LIMIT;
     this.workerTimeout = options.workerTimeout > 0 ? options.workerTimeout : 0;
 
     this.totalTasks = 0;
@@ -41,7 +44,10 @@ export class EventServer {
     // a killed worker can still deliver what it queued: a late scope event would
     // open or close another file's scope, while a late failure must still count
     if (this.closedTasks.has(id) && SCOPE_EVENTS.has(event?.type)) return;
-    if (event?.type === 'test' && event.test === 0) this.#openedTasks.add(id);
+    if (event?.type === 'test' && event.test === 0 && this.#startingTasks.delete(id)) {
+      this.#clearDeadline(id);
+      this.#armDeadline(id);
+    }
     if (this.timedOutTasks.has(id)) {
       // the deadline's terminate marks the worker's later events stopTest: that
       // stops this file, not the run
@@ -86,9 +92,9 @@ export class EventServer {
     // double-decrement totalTasks and end the run early
     if (this.closedTasks.has(id)) return;
     // a task can close with neither `end` nor `terminated` (a worker error)
-    this.#reportTimeout(id, true);
+    this.#reportTimeout(id);
     delete this.#fileNames[id];
-    this.#openedTasks.delete(id);
+    this.#startingTasks.delete(id);
     this.closedTasks.add(id);
     this.#clearDeadline(id);
     this.liveTasks.delete(id);
@@ -161,19 +167,54 @@ export class EventServer {
   execute(files) {
     files.forEach(fileName => this.createTask(fileName));
   }
-  // createTask and close() both route here so liveTasks + the deadline cover every task
+  // createTask and close() both route here so liveTasks + the limits cover every task
   #startTask(fileName) {
     const id = this.makeTask(fileName);
     if (id == null) return id;
     // a transport may close the task inside makeTask (an unsupported file):
-    // tracking it now would leave a dead id live and arm a deadline for it
+    // tracking it now would leave a dead id live and arm a limit for it
     if (this.closedTasks.has(id)) return id;
     this.#fileNames[id] = fileName;
     this.liveTasks.add(id);
+    this.#startingTasks.add(id);
+    if (!this.armsStartLimit) this.armStartLimit(id);
+    return id;
+  }
+  // true in a transport that has a page to prepare: it calls armStartLimit() once the page is ready
+  get armsStartLimit() {
+    return false;
+  }
+  armStartLimit(id) {
+    if (!this.#startingTasks.has(id)) return;
+    this.deadlineTimers[id] = setTimeout(() => this.#onStartLimit(id), this.startTimeout);
+  }
+  // No test of the file has run, so there is nothing to drain: fail it and tear it down.
+  #onStartLimit(id) {
+    delete this.deadlineTimers[id];
+    // a task already stopping with the run owes no failure of its own
+    if (this.stopRequested || !this.#startingTasks.delete(id)) return;
+    this.timedOutTasks.add(id);
+    // off the live list first, or the stop below would drain it
+    this.liveTasks.delete(id);
+    const name = 'FILE: /' + this.#fileNames[id];
+    this.report(id, {type: 'test', test: 0, name});
+    this.report(id, {
+      type: 'assert',
+      name: `No tests started in ${this.startTimeout}ms`,
+      test: 0,
+      marker: new Error(),
+      operator: 'error',
+      fail: true
+    });
+    this.report(id, {type: 'end', test: 0, name, fail: true});
+    if (this.options.failOnce) this.#requestStop();
+    this.close(id);
+  }
+  // counts from the file's first report, so a slow start leaves its tests the whole budget
+  #armDeadline(id) {
     if (this.workerTimeout > 0) {
       this.deadlineTimers[id] = setTimeout(() => this.#onDeadline(id), this.workerTimeout);
     }
-    return id;
   }
   #onDeadline(id) {
     delete this.deadlineTimers[id];
@@ -187,13 +228,9 @@ export class EventServer {
     // the deadline is the file's failure, and under failOnce a failure stops the run
     if (this.options.failOnce) this.#requestStop();
   }
-  // One failure per timed-out task, however its worker stopped. A worker killed
-  // before it reported its file gets the file's scope, or the failure names no file.
-  #reportTimeout(id, closesScope = false) {
+  // One failure per task past its deadline, however its worker stopped.
+  #reportTimeout(id) {
     if (!this.#owedTimeouts.delete(id)) return;
-    const name = 'FILE: /' + this.#fileNames[id],
-      opened = this.#openedTasks.has(id);
-    if (!opened) this.report(id, {type: 'test', test: 0, name});
     this.report(id, {
       type: 'assert',
       name: `Terminated after ${this.workerTimeout}ms`,
@@ -202,8 +239,6 @@ export class EventServer {
       operator: 'error',
       fail: true
     });
-    // otherwise the `end` or `terminated` that follows closes it
-    if (!opened && closesScope) this.report(id, {type: 'end', test: 0, name});
   }
   #clearDeadline(id) {
     const timer = this.deadlineTimers[id];

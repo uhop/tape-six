@@ -372,6 +372,7 @@ test('a deadline kill reports a failure of its own', async t => {
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
   await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  driver.pages[0].exposed.__tape6_reporter('1', {type: 'test', test: 0, name: 'FILE: /a.js'});
   await done;
 
   t.equal(
@@ -380,6 +381,7 @@ test('a deadline kill reports a failure of its own', async t => {
     1,
     'the hung task fails instead of passing silently'
   );
+  await worker.cleanup();
 });
 
 test('a deadline that drains reports a failure too', async t => {
@@ -412,7 +414,6 @@ test('a deadline that drains reports a failure too', async t => {
   await worker.cleanup();
 });
 
-// the page is not there to take a terminate while the browser is still launching
 class SlowLaunchWorker extends FakeWorker {
   async launchBrowser(name, options) {
     await tick(60);
@@ -420,27 +421,37 @@ class SlowLaunchWorker extends FakeWorker {
   }
 }
 
-test('a deadline that fires during setup still stops the task', async t => {
+const startFailures = reporter =>
+  reporter.events.filter(event => event.fail && /^No tests started in \d+ms$/.test(event.name));
+
+test('a page that stays silent fails at the start limit', {timeout: 5000}, async t => {
   const driver = makeFakeDriver(),
     reporter = makeReporter(),
-    worker = new SlowLaunchWorker(
-      reporter,
-      1,
-      {...OPTIONS, graceTimeout: 20, workerTimeout: 10},
-      driver
-    );
+    worker = new FakeWorker(reporter, 1, {...OPTIONS, startTimeout: 30}, driver);
 
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
-  await waitFor(() => driver.closedContexts === 1);
   await done;
 
-  t.equal(
-    reporter.events.filter(event => event.fail && /^Terminated after 10ms$/.test(event.name))
-      .length,
-    1,
-    'the deadline is reported'
-  );
+  t.equal(startFailures(reporter).length, 1, 'the silent file fails once');
+  t.equal(driver.closedContexts, 1, 'and its context is closed');
+  await worker.cleanup();
+});
+
+test('a slow browser launch does not count against the start limit', async t => {
+  const driver = makeFakeDriver(),
+    reporter = makeReporter(),
+    worker = new SlowLaunchWorker(reporter, 1, {...OPTIONS, startTimeout: 40}, driver);
+
+  const done = new Promise(resolve => (worker.done = resolve));
+  worker.execute(['tests/test-a.js']);
+  await waitFor(() => driver.pages[0]?.log.some(([, arg]) => arg?.srcdoc));
+  const report = driver.pages[0].exposed.__tape6_reporter;
+  report('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
+  report('1', {type: 'end', test: 0});
+  await done;
+
+  t.equal(startFailures(reporter).length, 0);
   await worker.cleanup();
 });
 

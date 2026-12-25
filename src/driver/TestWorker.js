@@ -42,6 +42,11 @@ export class TestWorker extends EventServer {
     console.error(...args);
   }
 
+  // a browser launch does not count against the file
+  get armsStartLimit() {
+    return true;
+  }
+
   get insecure() {
     return /^https:/i.test(this.options.serverUrl || '');
   }
@@ -120,7 +125,7 @@ export class TestWorker extends EventServer {
       hasFailed = false;
     const failToLoad = error => {
       if (hasReported || hasFailed) return;
-      // a stop or a deadline tears pages down, and reports its own verdict
+      // a stop or a start limit tears pages down, and reports its own verdict
       if (this.stopRequested || this.timedOutTasks.has(id)) return;
       hasFailed = true;
       this.#failToLoad(id, fileName, error);
@@ -184,16 +189,13 @@ export class TestWorker extends EventServer {
         console[typeof console[msg.type()] == 'function' ? msg.type() : 'log'](msg.text())
       );
 
+      this.armStartLimit(id);
       await this.#runInIframe(id, page, fileName);
 
-      // A stop/bail (or deadline) can fire while this context is still being
-      // created — its destroyTask hits a not-yet-tracked task and no-ops. Catch
-      // up now that the iframe exists so a just-started task still aborts.
-      if (this.timedOutTasks.has(id)) {
-        this.destroyTask(id, 'timeout');
-      } else if (this.stopRequested) {
-        this.destroyTask(id, 'failOnce');
-      }
+      // A stop or a bail-out can fire while this context is still being created
+      // — its destroyTask hits a not-yet-tracked task and no-ops. Catch up now
+      // that the iframe exists so a just-started task still aborts.
+      if (this.stopRequested) this.destroyTask(id, 'failOnce');
     } catch (error) {
       this.logError('Failed to set up test:', fileName, error);
       failToLoad(error);

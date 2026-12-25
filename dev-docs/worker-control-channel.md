@@ -44,8 +44,9 @@ Done, verified on Node / Bun / Deno (`par`, `seq`, and `proc`):
   Control-channel EOF soft-terminates; an unref'd watchdog is the dead-parent backstop. It fires
   only when a hung test outlives the drain, so it exits non-zero (`process.exitCode`, else 1).
 - Config: `getGraceTimeout()` (env `TAPE6_GRACE_TIMEOUT`, default 5000) and `getWorkerTimeout()`
-  (env `TAPE6_WORKER_TIMEOUT`, default 0 = disabled) in `src/utils/config.js`; injected into the
-  worker via `getOptions()`.
+  (env `TAPE6_WORKER_TIMEOUT`, default 0 = disabled), and `getStartLimit()` (env
+  `TAPE6_WORKER_START_TIMEOUT`, default 30000), in `src/utils/config.js`; injected into the worker
+  via `getOptions()`.
 - Tests: `tests/test-control-channel.js` (base contract via a mock transport); manual integration
   fixtures in `tests/manual/cc/`.
 
@@ -149,14 +150,13 @@ When a test file runs as a controlled child (the `proc` runner already marks chi
    with no further asserts cannot be drained (JS can't inject an exception into a suspended
    `await`). So the full rule is **drain → bounded grace period → escalate to kill if the transport
    can**. The grace period is a configurable option — `graceTimeout` (ms), env
-   `TAPE6_GRACE_TIMEOUT`, default **5000** (symmetric with the existing
-   `TAPE6_WORKER_START_TIMEOUT`; generous enough for `afterAll` / `afterEach` cleanup that may tear
-   down Docker, servers, or temp dirs). After issuing `terminate`, the parent/runner waits
-   `graceTimeout` for the worker to exit; on expiry it force-kills **where the transport allows** —
-   `proc`: `worker.kill()` (SIGTERM→SIGKILL); `par`: `worker.terminate()`; browser iframe: no
-   reliable kill (see Termination transports). Cleanup runs in the drain phase; the kill only claims
-   the hung tail. The grace deadline and kill are **parent/runner-side, per transport**; the drain
-   itself is in-process in the child.
+   `TAPE6_GRACE_TIMEOUT`, default **5000** (generous enough for `afterAll` / `afterEach` cleanup
+   that may tear down Docker, servers, or temp dirs). After issuing `terminate`, the parent/runner
+   waits `graceTimeout` for the worker to exit; on expiry it force-kills **where the transport
+   allows** — `proc`: `worker.kill()` (SIGTERM→SIGKILL); `par`: `worker.terminate()`; browser
+   iframe: no reliable kill (see Termination transports). Cleanup runs in the drain phase; the kill
+   only claims the hung tail. The grace deadline and kill are **parent/runner-side, per transport**;
+   the drain itself is in-process in the child.
 
    **What the kill owes the run.** A killed worker sends nothing more, so the parent must stand in
    for it on three counts, or the kill turns a failing run green. It must `close()` the task itself
@@ -194,9 +194,10 @@ Time-based termination decomposes into two layers that share the same `terminate
   opened would nest inside whichever test runs then and unbalance the report. Until 2026-11-09 the
   timeout awaited the body, so a body that never settled hung the run.
 - **Layer 2 — worker/file-level deadline (new; via this channel).** The runner/parent arms a
-  wall-clock budget per task; on expiry it issues `terminate` — i.e. drain → grace → kill (edge #2).
-  This is the enforcement Layer 1 lacks: it actually stops a hung worker. It is the _same_ code path
-  as failOnce; only the trigger differs (a timer vs a failed assertion).
+  wall-clock budget per task at its file's first report (since 2026-12-25; it was armed with the
+  worker, so a slow start spent the tests' budget); on expiry it issues `terminate` — i.e. drain →
+  grace → kill (edge #2). This is the enforcement Layer 1 lacks: it actually stops a hung worker. It
+  is the _same_ code path as failOnce; only the trigger differs (a timer vs a failed assertion).
 
   **A deadline caps one file, and fails it once.** When the deadline fires, `EventServer` marks the
   task in `timedOutTasks` and reports `Terminated after <n>ms` just before the event that closes the
@@ -213,13 +214,28 @@ Time-based termination decomposes into two layers that share the same `terminate
   reported with the throw suppressed), and a test that neither asserts nor honors `t.signal` runs
   on.
 
-  **A killed worker may have reported nothing, or may report too late.** A worker killed before its
-  file's `test` event leaves the failure with no file to sit in, so the server opens that file's
-  scope itself, under `FILE: /<path>`, and closes it when no closing event follows. And a killed
-  worker can still deliver a message it queued before the kill: a late `test` opened a scope nothing
-  closed, the next file nested inside it, and the run lost its final summary. The server drops scope
-  events (`test`, `end`, `terminated`) from a closed task and forwards anything else, since a late
-  failure must still count.
+  **Before the first report, a start limit runs in the deadline's place.** `startTimeout` (env
+  `TAPE6_WORKER_START_TIMEOUT`, default 30 s) caps a file that never reports: an unsettled top-level
+  `await`, a loop that never yields, or, in a browser, a file with no tests. The timer lives in the
+  parent, since a blocked worker's own timer never fires. At the limit the server opens the file's
+  scope itself, under `FILE: /<path>`, reports `No tests started in <n>ms`, ends the scope, and
+  closes the task. `close()` tears the worker down as `done`, with no drain, since no test has run
+  and no cleanup waits; `proc` kills a child that has not started. Like a deadline, the limit stops
+  the run only under failOnce, and a task already stopping with the run owes no failure. The default
+  is generous on purpose: with 16 files at a time on 4 CPUs, healthy files of one suite took up to
+  6.8 s to report. The browser driver counts from the moment the page is ready (`armsStartLimit`,
+  `armStartLimit(id)`), so a slow browser launch costs the file nothing.
+
+  A worker thread and `tape6-seq` also apply the setting, 5 s by default, to a file that has loaded
+  without registering a test (`No tests found in <n>ms`). Two limits stay: `tape6-seq` can't stop a
+  file that blocks its process, and a file that finishes loading after its limit under `tape6-seq`
+  registers its tests with whichever file runs then. Deno can't stop a blocked worker, so
+  `tape6-deno` exits after its report when a file was stopped at a limit.
+
+  **A killed worker may report too late.** It can still deliver a message it queued before the kill:
+  a late `test` opened a scope nothing closed, the next file nested inside it, and the run lost its
+  final summary. The server drops scope events (`test`, `end`, `terminated`) from a closed task and
+  forwards anything else, since a late failure must still count.
 
 So Layer 1 stays the ergonomic per-test annotation; Layer 2 is the backstop that makes any deadline
 real even when the test won't cooperate. The per-test `timeout` and the worker deadline are not

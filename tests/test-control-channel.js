@@ -16,9 +16,20 @@ const makeReporter = () => ({
 
 // Fake transport: records control-plane calls instead of spawning a worker.
 // makeTask hands back a synthetic id; destroyTask logs (id, reason).
+const workers = [];
+
+// a task left open holds the process for its start limit
+test.afterAll(() => {
+  for (const worker of workers) {
+    worker.fileQueue = [];
+    for (const id of [...worker.liveTasks]) worker.close(id);
+  }
+});
+
 class FakeWorker extends EventServer {
   constructor(reporter, numberOfTasks, options) {
     super(reporter, numberOfTasks, options);
+    workers.push(this);
     this.counter = 0;
     this.made = [];
     this.destroyed = [];
@@ -170,9 +181,12 @@ test('control channel: a task closed inside makeTask is not tracked as live', t 
   t.equal(w.totalTasks, 0, 'accounted for exactly once');
 });
 
+const FILE_START = {type: 'test', test: 0, name: 'FILE: /slow.js'};
+
 test('control channel: worker deadline (Layer 2) terminates a slow worker', async t => {
   const w = new FakeWorker(makeReporter(), 1, {workerTimeout: 20});
   w.execute(['slow.js']);
+  w.report('1', FILE_START);
   t.equal(w.destroyed.length, 0, 'nothing terminated before the deadline');
 
   await timeout(50);
@@ -183,9 +197,17 @@ test('control channel: worker deadline (Layer 2) terminates a slow worker', asyn
   );
 });
 
+test('control channel: the deadline waits for the first report', async t => {
+  const w = new FakeWorker(makeReporter(), 1, {workerTimeout: 20});
+  w.execute(['slow.js']);
+  await timeout(50);
+  t.equal(w.destroyed.length, 0, 'a file that has not reported spends none of it');
+});
+
 test('control channel: completing before the deadline cancels it', async t => {
   const w = new FakeWorker(makeReporter(), 1, {workerTimeout: 30});
   w.execute(['quick.js']);
+  w.report('1', FILE_START);
   w.close('1');
 
   await timeout(60);
@@ -214,7 +236,7 @@ test('control channel: a deadline fails its file once, before the file closes', 
     const reporter = makeRecorder(),
       w = new FakeWorker(reporter, 1, {workerTimeout: 20});
     w.execute(['slow.js']);
-    w.report('1', {type: 'test', test: 0, name: 'FILE: /slow.js'});
+    w.report('1', FILE_START);
     await timeout(50);
     w.report('1', {type, test: 0});
     w.close('1');
@@ -232,6 +254,7 @@ test('control channel: a deadline is reported when the task closes without an en
   const reporter = makeRecorder(),
     w = new FakeWorker(reporter, 1, {workerTimeout: 20});
   w.execute(['slow.js']);
+  w.report('1', FILE_START);
   await timeout(50);
   w.close('1');
   t.equal(deadlineFailures(reporter).length, 1, 'the failure is not lost');
@@ -256,24 +279,106 @@ test('control channel: a closed task opens and closes no scope', t => {
   );
 });
 
-// a worker killed before it reports its file left the failure naming no file
-test('control channel: a deadline opens the file a task never reported', async t => {
-  for (const closing of ['terminated', null]) {
-    const label = closing ? 'killed' : 'closed with no event',
-      reporter = makeRecorder(),
-      w = new FakeWorker(reporter, 1, {workerTimeout: 20});
-    w.execute(['slow.js']);
-    await timeout(50);
-    if (closing) w.report('1', {type: closing, test: 0});
-    w.close('1');
+const startFailures = reporter =>
+  reporter.seen.filter(event => event.fail && /^No tests started in \d+ms$/.test(event.name));
 
-    t.deepEqual(
-      reporter.seen.map(event => event.type),
-      ['test', 'assert', closing || 'end'],
-      `${label}: the failure sits in a scope of its own`
-    );
-    t.equal(reporter.seen[0].name, 'FILE: /slow.js', `${label}: the scope names the file`);
+test('control channel: a file that never reports fails at its start limit', async t => {
+  const reporter = makeRecorder(),
+    w = new FakeWorker(reporter, 1, {startTimeout: 20});
+  const nextStarted = new Promise(resolve => {
+    w.onMade = () => w.counter === 2 && resolve();
+  });
+  w.execute(['stuck.js', 'next.js']);
+  await nextStarted;
+
+  t.deepEqual(
+    reporter.seen.map(event => event.type),
+    ['test', 'assert', 'end'],
+    'the failure sits in a scope of its own'
+  );
+  t.equal(reporter.seen[0].name, 'FILE: /stuck.js', 'the scope names the file');
+  t.equal(startFailures(reporter).length, 1, 'reported once');
+  t.deepEqual(w.destroyed, [{id: '1', reason: 'done'}], 'torn down at once, with no drain');
+  t.notOk(w.stopRequested, 'the run goes on');
+
+  // what a dying worker still sends
+  w.report('1', {type: 'terminated', test: 0});
+  w.close('1');
+  t.equal(reporter.seen.length, 3, 'nothing more is reported for it');
+});
+
+test('control channel: the first report ends the start limit', async t => {
+  const reporter = makeRecorder(),
+    w = new FakeWorker(reporter, 1, {startTimeout: 20});
+  w.execute(['slow.js']);
+  w.report('1', {type: 'stderr', name: 'a warning', test: 0});
+  w.report('1', FILE_START);
+  await timeout(50);
+  t.equal(startFailures(reporter).length, 0, 'no failure');
+  t.equal(w.destroyed.length, 0, 'the worker runs on');
+});
+
+test('control channel: output alone does not end the start limit', async t => {
+  const reporter = makeRecorder(),
+    w = new FakeWorker(reporter, 1, {startTimeout: 20});
+  w.execute(['stuck.js']);
+  w.report('1', {type: 'stderr', name: 'a warning', test: 0});
+  await timeout(50);
+  t.equal(startFailures(reporter).length, 1);
+});
+
+test('control channel: under failOnce a start limit stops the run', async t => {
+  const reporter = makeRecorder(),
+    w = new FakeWorker(reporter, 2, {startTimeout: 20, failOnce: true});
+  w.execute(['stuck.js', 'other.js', 'queued.js']);
+  w.report('2', {type: 'test', test: 0, name: 'FILE: /other.js'});
+  await timeout(50);
+  t.ok(w.stopRequested, 'the stop fired');
+  t.deepEqual(
+    w.destroyed,
+    [
+      {id: '2', reason: 'failOnce'},
+      {id: '1', reason: 'done'}
+    ],
+    'the sibling drains, and the stuck file is torn down'
+  );
+  w.report('2', {type: 'end', test: 0});
+  w.close('2');
+  await timeout(20);
+  t.equal(w.made.length, 2, 'the queued file never starts');
+});
+
+test('control channel: a file stopped with the run owes no start failure', async t => {
+  const reporter = makeRecorder(),
+    w = new FakeWorker(reporter, 2, {startTimeout: 20});
+  w.execute(['stuck.js', 'other.js']);
+  w.report('2', {type: 'bail-out', test: 0});
+  await timeout(50);
+  t.equal(startFailures(reporter).length, 0);
+});
+
+test('control channel: a transport can hold the start limit back', async t => {
+  class PreparingWorker extends FakeWorker {
+    get armsStartLimit() {
+      return true;
+    }
   }
+  const reporter = makeRecorder(),
+    w = new PreparingWorker(reporter, 1, {startTimeout: 20});
+  w.execute(['stuck.js']);
+  await timeout(50);
+  t.equal(startFailures(reporter).length, 0, 'preparation does not count');
+  w.armStartLimit('1');
+  await timeout(50);
+  t.equal(startFailures(reporter).length, 1, 'the limit counts from the call');
+  w.armStartLimit('1');
+  await timeout(50);
+  t.equal(startFailures(reporter).length, 1, 'a closed task takes no limit');
+});
+
+test('control channel: the start limit is 30 s unless configured', t => {
+  t.equal(new FakeWorker(makeReporter(), 1, {}).startTimeout, 30000);
+  t.equal(new FakeWorker(makeReporter(), 1, {startTimeout: 1234}).startTimeout, 1234);
 });
 
 // The terminate marks the worker's later events stopTest. Read as a stop, they
@@ -281,6 +386,7 @@ test('control channel: a deadline opens the file a task never reported', async t
 test('control channel: a deadline does not stop the other files', async t => {
   const w = new FakeWorker(makeRecorder(), 1, {workerTimeout: 20});
   w.execute(['slow.js', 'next.js']);
+  w.report('1', FILE_START);
   await timeout(50);
   w.report('1', {type: 'assert', stopTest: true});
   t.notOk(w.stopRequested, 'the stopped worker does not stop the run');
@@ -296,6 +402,8 @@ test('control channel: under failOnce a deadline stops the run like a failure', 
   const reporter = makeRecorder(),
     w = new FakeWorker(reporter, 2, {workerTimeout: 20, failOnce: true});
   w.execute(['slow.js', 'other.js', 'queued.js']);
+  w.report('1', FILE_START);
+  w.report('2', {type: 'test', test: 0, name: 'FILE: /other.js'});
   await timeout(50);
   t.ok(w.stopRequested, 'the stop fired');
   t.ok(
@@ -318,6 +426,7 @@ test('control channel: a file end disarms its deadline', async t => {
   const reporter = makeRecorder(),
     w = new FakeWorker(reporter, 1, {workerTimeout: 20});
   w.execute(['quick.js']);
+  w.report('1', FILE_START);
   w.report('1', {type: 'end', test: 0});
   await timeout(50);
   w.close('1');
@@ -333,6 +442,7 @@ test('control channel: no worker deadline unless configured', async t => {
   const w = new FakeWorker(makeReporter(), 1, {});
   t.equal(w.workerTimeout, 0, 'disabled by default');
   w.execute(['x.js']);
+  w.report('1', FILE_START);
 
   await timeout(30);
   t.equal(w.destroyed.length, 0, 'nothing terminated');

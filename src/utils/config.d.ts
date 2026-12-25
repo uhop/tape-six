@@ -72,14 +72,20 @@ export const reporterFileNames: Record<ReporterType, string>;
 export const getReporterType: () => ReporterType | null;
 export const getReporterFileName: (type?: ReporterType | null) => string;
 
+/** Applied to a file that has loaded without registering a test. */
 export const DEFAULT_START_TIMEOUT: number;
 export const DEFAULT_GRACE_TIMEOUT: number;
 
-/** Per-worker startup budget (`TAPE6_WORKER_START_TIMEOUT`) in ms. */
+/** How long a file has to start its first test (`TAPE6_WORKER_START_TIMEOUT`) in ms; 30 s by default. */
+export const getStartLimit: () => number;
+/** The same setting for a file that has loaded without registering a test; 5 s by default. */
 export const getTimeoutValue: () => number;
 /** Cooperative-drain window before force-kill (`TAPE6_GRACE_TIMEOUT`) in ms. */
 export const getGraceTimeout: () => number;
-/** Optional per-worker wall-clock budget (`TAPE6_WORKER_TIMEOUT`) in ms; 0 = off. */
+/**
+ * Optional wall-clock budget per file, counted from its first report (`TAPE6_WORKER_TIMEOUT`), in
+ * ms; 0 = off.
+ */
 export const getWorkerTimeout: () => number;
 
 /** Single-letter flag → option name (`f` → `failureOnly`, ...). */
@@ -122,6 +128,7 @@ export interface RunnerFlags {
   hideStreams?: boolean;
   /** Consumed by the parent (`EventServer`) only; children ignore them. */
   graceTimeout?: number;
+  startTimeout?: number;
   workerTimeout?: number;
   [key: string]: any;
 }

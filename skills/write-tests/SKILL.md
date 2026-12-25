@@ -106,6 +106,6 @@ A test is worth keeping when it fails on wrong code. Check each test against the
     - For debugging, use `npm run test:seq` (sequential, in-process).
     - To see which files are being run, add `--flags fo` (overrides the default `--flags FO`).
     - To inspect the resolved config without running, use `npx tape6 --info`.
-    - For tests with heavy `beforeAll` (Docker spawn, big fixture loads), bump the worker startup timer with `TAPE6_WORKER_START_TIMEOUT=60000`. The default is 5 s.
+    - A file has 30 s to start its first test. If yours needs longer to load, raise the limit with `TAPE6_WORKER_START_TIMEOUT=60000`. A slow `beforeAll` (Docker spawn, big fixture loads) doesn't count against it.
 15. **Verify (browser):** start `npx tape6-server --trace`, then open `http://localhost:3000/?q=/tests/test-<name>.js` to run a specific file. Use multiple `?q=` parameters to run several files. Open `http://localhost:3000/` to run all configured tests.
 16. Report results and any failures.

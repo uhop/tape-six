@@ -667,9 +667,13 @@ forms.
   the machine-readable source for per-test outcome and timing. On the command line it is the only
   way to select the JSONL reporter; the `J` flag applies to the web application only.
 - `TAPE6_MIN` — force minimal output format.
-- `TAPE6_WORKER_START_TIMEOUT` — milliseconds to wait for a worker to register its first test before
-  declaring "no tests found". Default: `5000`. Bump this (e.g., `60000`) for tests with heavy
-  `beforeAll` work like Docker container spawn or large fixture loads.
+- `TAPE6_WORKER_START_TIMEOUT` — milliseconds a file has to start its first test. Default: `30000`.
+  A file that doesn't fails with `No tests started in <n>ms`, and the other files still run. A file
+  that has loaded without registering a test fails sooner, with `No tests found`. Raise this (e.g.,
+  `60000`) for a file that needs longer to load. A slow `beforeAll` doesn't count against it, since
+  the file has started by then.
+- `TAPE6_WORKER_TIMEOUT` — milliseconds a file has to finish, counted from its first report.
+  Default: `0` (disabled). A file that doesn't is stopped and fails with `Terminated after <n>ms`.
 
 ### Reading the result
 
@@ -677,9 +681,10 @@ The exit status is the verdict. Read it first, and read the output only to find 
 
 - `0` — every test passed.
 - `1` — the run failed: a failed assertion outside a `todo` test, a bail-out (`t.bailOut()`), a test
-  file that throws while loading or declares no tests, a worker stopped by `TAPE6_WORKER_TIMEOUT`,
-  or "No files found." when the patterns match nothing. That message lists the patterns and where
-  they came from, and marks a pattern that arrived with its quotes.
+  file that throws while loading, declares no tests, or starts none within
+  `TAPE6_WORKER_START_TIMEOUT`, a worker stopped by `TAPE6_WORKER_TIMEOUT`, or "No files found."
+  when the patterns match nothing. That message lists the patterns and where they came from, and
+  marks a pattern that arrived with its quotes.
 
 A test file run directly (`node tests/test-foo.js`) exits the same way. A file that throws while
 loading then prints only Node's error.

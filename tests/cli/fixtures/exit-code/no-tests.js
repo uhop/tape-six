@@ -1,2 +1,2 @@
-// Registers nothing: every runner fails it with `No tests found`.
+// Registers nothing, so every runner fails it.
 import '../../../../index.js';

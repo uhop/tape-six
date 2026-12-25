@@ -47,6 +47,8 @@ export class TestWorker extends EventServer {
     import(url)
       .then(async () => {
         const testRunner = await this.testRunner;
+        // loaded past its start limit: another file has the reporter
+        if (this.closedTasks.has(id)) return;
         registerNotifyCallback(testRunner);
         if (this.timeoutId) {
           clearTimeout(this.timeoutId);
@@ -58,7 +60,9 @@ export class TestWorker extends EventServer {
           this.#reportTimeout(id, fileName);
         }, this.timeout);
       })
-      .catch(error => this.#reportError(id, error));
+      .catch(error => {
+        if (!this.closedTasks.has(id)) this.#reportError(id, error);
+      });
     return id;
   }
   destroyTask(id, reason = 'done') {
