@@ -1,11 +1,13 @@
 import {spawn} from 'node:child_process';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {existsSync, mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import {fileURLToPath} from 'node:url';
 
 import test from '../../index.js';
+
+import {PROC, runSuite} from './helpers/run-suite.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url)),
   dir = 'tests/cli/fixtures/proc/';
@@ -106,4 +108,57 @@ test('a crash under fail-once does not wait out the grace window', {timeout: 30_
 test('a child its watchdog forces out exits non-zero', {timeout: 30_000}, async t => {
   const {code} = await runChild(dir + 'hung.js');
   t.equal(code, 1, 'exit status');
+});
+
+const PASSING = 'tests/cli/fixtures/exit-code/passing-b.js';
+
+// one SIGTERM was the whole force-kill: a file that handles it went on, and held the run open
+test('a stuck file that ignores SIGTERM is killed', {timeout: 60_000}, async t => {
+  const plan = Object.entries({
+    'ignores-sigterm-at-load.js': /^not ok \d+ No tests started in 2000ms/m,
+    'ignores-sigterm-in-test.js': /^not ok \d+ Terminated after 1000ms/m
+  }).map(([file, failure]) => ({
+    file,
+    failure,
+    pending: runSuite({
+      bin: PROC,
+      files: [dir + file, PASSING],
+      flags: '',
+      par: 1,
+      env: {
+        TAPE6_WORKER_START_TIMEOUT: '2000',
+        TAPE6_WORKER_TIMEOUT: '1000',
+        TAPE6_GRACE_TIMEOUT: '300'
+      },
+      // a run past this has hung
+      timeout: 20_000
+    })
+  }));
+  for (const {file, failure, pending} of plan) {
+    const {code, stdout, killed} = await pending;
+    t.notOk(killed, file + ': the run ends');
+    t.equal(code, 1, file + ': exits 1');
+    t.equal(stdout.match(/^not ok /gm)?.length, 1, file + ': one failure');
+    t.ok(failure.test(stdout), file + ': the limit is what failed');
+    t.ok(/# finish: .*passing-b\.js/.test(stdout), file + ': the next file runs');
+  }
+});
+
+test('a stuck file can clean up on SIGTERM', {timeout: 30_000}, async t => {
+  const tempDir = mkdtempSync(path.join(tmpdir(), 'tape6-proc-')),
+    marker = path.join(tempDir, 'cleaned-up'),
+    start = performance.now();
+  try {
+    const {code} = await runProc([dir + 'cleans-up-on-sigterm.js'], {
+      TAPE6_WORKER_START_TIMEOUT: '1000',
+      TAPE6_GRACE_TIMEOUT: '15000',
+      CLEANUP_MARKER: marker
+    });
+    t.equal(code, 1, 'exit status');
+    t.ok(performance.now() - start < 10000, 'the run does not wait for the second signal');
+    // Windows has no SIGTERM: a kill ends the process at once
+    if (process.platform !== 'win32') t.ok(existsSync(marker), 'the cleanup ran');
+  } finally {
+    rmSync(tempDir, {recursive: true, force: true});
+  }
 });

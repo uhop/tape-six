@@ -153,10 +153,11 @@ When a test file runs as a controlled child (the `proc` runner already marks chi
    `TAPE6_GRACE_TIMEOUT`, default **5000** (generous enough for `afterAll` / `afterEach` cleanup
    that may tear down Docker, servers, or temp dirs). After issuing `terminate`, the parent/runner
    waits `graceTimeout` for the worker to exit; on expiry it force-kills **where the transport
-   allows** — `proc`: `worker.kill()` (SIGTERM→SIGKILL); `par`: `worker.terminate()`; browser
-   iframe: no reliable kill (see Termination transports). Cleanup runs in the drain phase; the kill
-   only claims the hung tail. The grace deadline and kill are **parent/runner-side, per transport**;
-   the drain itself is in-process in the child.
+   allows** — `proc`: `SIGTERM`, so the file can clean up, then `SIGKILL` if the process is still
+   there after another `graceTimeout`; `par`: `worker.terminate()`; browser iframe: no reliable kill
+   (see Termination transports). Cleanup runs in the drain phase; the kill only claims the hung
+   tail. The grace deadline and kill are **parent/runner-side, per transport**; the drain itself is
+   in-process in the child.
 
    **What the kill owes the run.** A killed worker sends nothing more, so the parent must stand in
    for it on three counts, or the kill turns a failing run green. It must `close()` the task itself
@@ -255,7 +256,7 @@ redundant — one reports inside the test, the other guarantees the worker dies.
 | worker                                                          | drain delivery                    | force-kill after `graceTimeout`                               |
 | --------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------- |
 | `par` (worker_threads)                                          | `postMessage` / in-process method | `worker.terminate()` ✓                                        |
-| `proc` (subprocess)                                             | stdin command / close stdin       | process kill, SIGTERM→SIGKILL ✓                               |
+| `proc` (subprocess)                                             | stdin command / close stdin       | process kill, `SIGTERM`, then `SIGKILL` ✓                     |
 | browser — iframe, driver-backed (puppeteer / playwright)        | `postMessage`                     | driver closes page / context from Node ✓ — _wired 2026-05-30_ |
 | browser — iframe, standalone (`tape6-server` + a human browser) | `postMessage`                     | **✗ none** until a Web-Worker worker exists                   |
 | browser — Web Worker (future)                                   | `postMessage`                     | `worker.terminate()` ✓ — **DOM-free tests only**              |

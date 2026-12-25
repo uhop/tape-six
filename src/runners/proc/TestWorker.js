@@ -179,12 +179,14 @@ export class TestWorker extends EventServer {
       // child already gone / pipe closed
     }
   }
-  #kill(id) {
+  // SIGTERM lets the file clean up, and a file that handles it can go on: SIGKILL ends that one
+  #kill(id, signal = 'SIGTERM') {
     const task = this.idToWorker[id];
     if (!task) return;
-    task.graceTimer = null;
+    task.graceTimer =
+      signal === 'SIGTERM' ? setTimeout(() => this.#kill(id, 'SIGKILL'), this.graceTimeout) : null;
     try {
-      task.worker.kill();
+      task.worker.kill(signal);
     } catch {}
   }
 }
