@@ -59,10 +59,11 @@ imports).
 
 Owns the in-page harness text: the srcdoc HTML for JS test files (importmap injection, `__tape6_id`
 / `__tape6_testFileName` / `__tape6_flags` globals, the module-script loader with `__tape6_error`
-wiring), the URL+query form for `.html` test files, the `test-iframe-<id>` naming rule, and the
-`tape6-terminate` postMessage shape used for cooperative drain. This is the module that can later
-retire the `web-app/TestWorker.js` copy and serve the future DOM-free Web-Worker worker (see
-`worker-control-channel.md` § still to come).
+wiring, and an `error` listener for the parent's optional `__tape6_pageError(id, event)`: the web UI
+defines it, while a driver has its own page event), the URL+query form for `.html` test files, the
+`test-iframe-<id>` naming rule, and the `tape6-terminate` postMessage shape used for cooperative
+drain. This is the module that can later retire the `web-app/TestWorker.js` copy and serve the
+future DOM-free Web-Worker worker (see `worker-control-channel.md` § still to come).
 
 ### `driver/TestWorker.js`
 

@@ -1,5 +1,4 @@
 import EventServer from '../src/utils/EventServer.js';
-import {isStopTest} from '../src/State.js';
 import {htmlTestUrl, iframeId, terminateMessage, testPageSrcdoc} from '../src/driver/bootstrap.js';
 
 export class TestWorker extends EventServer {
@@ -9,37 +8,26 @@ export class TestWorker extends EventServer {
     this.importmap = options?.importmap;
     this.counter = 0;
     this.graceTimers = {};
+    // file names of the pages that have reported nothing yet
+    this.loading = new Map();
 
     window.__tape6_reporter = (id, event) => {
+      this.loading.delete(id);
       this.report(id, event);
       if ((event.type === 'end' && event.test === 0) || event.type === 'terminated') {
         this.close(id);
       }
     };
     window.__tape6_error = (id, error) => {
-      if (error) {
-        this.report(id, {
-          type: 'comment',
-          name: 'fail to load: ' + (error.message || 'Worker error'),
-          test: 0
-        });
-        try {
-          this.report(id, {
-            name: String(error),
-            test: 0,
-            marker: new Error(),
-            operator: 'error',
-            fail: true,
-            data: {
-              actual: error
-            }
-          });
-        } catch (error) {
-          if (!isStopTest(error)) throw error;
-        }
-      }
+      const fileName = this.loading.get(id);
+      // an error after the first report is for the file's own tests to judge
+      if (!this.loading.delete(id)) return;
+      // a stopped run owes no failure of its own
+      if (!this.stopRequested) this.reportLoadFailure(id, fileName, error);
       this.close(id);
     };
+    window.__tape6_pageError = (id, event) =>
+      window.__tape6_error(id, event.error ?? event.message);
   }
   makeTask(fileName) {
     const id = String(++this.counter),
@@ -47,13 +35,16 @@ export class TestWorker extends EventServer {
       iframe = document.createElement('iframe');
     iframe.id = iframeId(id);
     iframe.className = 'test-iframe';
+    this.loading.set(id, fileName);
     if (/\.html?$/i.test(fileName)) {
       iframe.src = htmlTestUrl(fileName, {id, flags});
-      iframe.onerror = error => window.__tape6_error(id, error);
+      document.body.append(iframe);
+      // the page keeps the window its frame starts with, so this hears it load
+      iframe.contentWindow.addEventListener('error', event => window.__tape6_pageError(id, event));
     } else {
       iframe.srcdoc = testPageSrcdoc(fileName, {id, flags, importmap: this.importmap});
+      document.body.append(iframe);
     }
-    document.body.append(iframe);
     return id;
   }
   destroyTask(id, reason = 'done') {
@@ -73,6 +64,7 @@ export class TestWorker extends EventServer {
     this.graceTimers[id] = setTimeout(() => this.#removeIframe(id), this.graceTimeout);
   }
   #removeIframe(id) {
+    this.loading.delete(id);
     const grace = this.graceTimers[id];
     if (grace) {
       clearTimeout(grace);

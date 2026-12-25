@@ -31,14 +31,20 @@ export const testPageSrcdoc = (fileName, {id, flags = '', importmap = null} = {}
   'window.__tape6_flags = ' +
   JSON.stringify(flags) +
   ';' +
+  // the web UI defines this; a driver hears the page's errors by itself
+  'addEventListener("error", event => window.parent.__tape6_pageError?.(' +
+  JSON.stringify(id) +
+  ', event));' +
   'const s = document.createElement("script");' +
   's.setAttribute("type", "module");' +
   's.src = "/' +
   fileName +
   '";' +
-  's.onerror = error => window.parent.__tape6_error(' +
+  's.onerror = () => window.parent.__tape6_error(' +
   JSON.stringify(id) +
-  ', error && error.message || "Script load error");' +
+  ', ' +
+  JSON.stringify('Cannot load /' + fileName + ' or a module it imports') +
+  ');' +
   'document.documentElement.appendChild(s);' +
   '<\/script>' +
   '</head><body></body></html>';

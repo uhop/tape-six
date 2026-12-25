@@ -19,7 +19,9 @@ export function htmlTestUrl(fileName: string, options: {id: string; flags?: stri
 /**
  * Complete srcdoc HTML that runs a JS test file as a task: injects the
  * importmap, the `__tape6_id` / `__tape6_testFileName` / `__tape6_flags`
- * globals, and a module-script loader wired to `__tape6_error`.
+ * globals, and a module-script loader wired to `__tape6_error`. The page's
+ * uncaught errors go to the parent's `__tape6_pageError(id, event)`, where
+ * the parent defines it.
  */
 export function testPageSrcdoc(
   fileName: string,
