@@ -11,13 +11,16 @@ do {
 
   if (typeof window != 'object') break;
 
-  if (typeof window.requestIdleCallback == 'function') {
+  // held at load, as in real-timers.js: a test that fakes either must not reach the harness's
+  const {requestIdleCallback, postMessage} = window;
+
+  if (typeof requestIdleCallback == 'function') {
     // timeout bounds idle starvation — hidden iframes / headless may never go idle
-    deferImplementation = fn => window.requestIdleCallback(fn, {timeout: 50});
+    deferImplementation = fn => requestIdleCallback(fn, {timeout: 50});
     break;
   }
 
-  if (typeof window.postMessage == 'function' && typeof window.addEventListener == 'function') {
+  if (typeof postMessage == 'function' && typeof window.addEventListener == 'function') {
     let buffer = [];
     window.addEventListener(
       'message',
@@ -36,7 +39,7 @@ do {
     );
     deferImplementation = fn => {
       buffer.push(fn);
-      window.postMessage('tape6-process-tick', '*');
+      postMessage('tape6-process-tick', '*');
     };
     break;
   }

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A test that leaves postMessage faked</title>
+    <script>
+      // without it, tape-six waits on postMessage between batches of tests
+      window.requestIdleCallback = undefined;
+    </script>
+    <script type="module">
+      import test from '../../index.js';
+
+      // the fake stays on purpose: this page must end all the same
+      test('a test leaves postMessage faked', t => {
+        window.postMessage = () => 0;
+        t.equal(window.postMessage(), 0, 'faked');
+      });
+    </script>
+  </head>
+  <body></body>
+</html>
