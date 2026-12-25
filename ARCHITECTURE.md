@@ -49,6 +49,7 @@ src/                  # Source code
 │   ├── ProxyReporter.js  # Forwards events to a parent window (browser iframes)
 │   └── MinReporter.js    # Minimal reporter
 ├── runners/          # Runtime-specific test worker implementations
+│   ├── worker-body.js # Worker thread body, shared by node/, bun/, and deno/
 │   ├── node/         # Node.js: TestWorker.js + worker.js (worker_threads)
 │   ├── bun/          # Bun: TestWorker.js + worker.js
 │   ├── deno/         # Deno: TestWorker.js + worker.js

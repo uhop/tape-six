@@ -34,8 +34,8 @@ Done, verified on Node / Bun / Deno (`par`, `seq`, and `proc`):
 - Child-side `terminate` is a reporter primitive: `Reporter.terminate()`
   (`src/reporters/Reporter.js`) arms `stopTest` + fires the abort signal across the live state
   chain, and is **remembered** so a test that starts _after_ the terminate also stops at its first
-  assertion (closes the startup race). The per-runtime `worker.js` listeners and the seq / browser
-  transports all route through it.
+  assertion (closes the startup race). The worker listener (`src/runners/worker-body.js`) and the
+  seq / browser transports all route through it.
 - Proc child-side listener: `src/utils/control-channel.js`, opened by `index.js` when a child is
   marked `TAPE6_CONTROL` (set by `tape6-proc`). It reads the line-delimited control channel off
   stdin (cross-runtime: `Readable.toWeb` on Node, `Bun.stdin.stream()`, `Deno.stdin.readable`),
