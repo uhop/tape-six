@@ -64,6 +64,17 @@ test('without --start-server a run uses the server it finds', {timeout: 30000}, 
   })
 );
 
+// the bin printed the error, and the open browser held the process forever
+test('an error inside the driver ends the run', {timeout: 30000}, async t => {
+  const {base, close} = await startServer(http.createServer(otherProject));
+  await close();
+  const result = await runDriver('broken-driver.js', base, ['--start-server'], {}, 10000);
+  t.notOk(result.killed, 'the run ends');
+  t.equal(result.code, 1, 'exits 1');
+  t.matchString(result.stderr, /cleanup failed/, 'says why');
+  t.notOk(await isUp(parse(result.stdout).server), 'and stops its server');
+});
+
 test('a server that cannot start fails the run with its reason', {timeout: 30000}, async t => {
   const {base, close} = await startServer(http.createServer(otherProject));
   await close();

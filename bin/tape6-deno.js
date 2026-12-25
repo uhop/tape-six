@@ -108,4 +108,7 @@ const main = async () => {
   if (worker.timedOutTasks.size) process.exit();
 };
 
-main().catch(error => console.error('ERROR:', error));
+main().catch(error => {
+  console.error('ERROR:', error);
+  process.exit(1);
+});

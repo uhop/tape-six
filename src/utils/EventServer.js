@@ -19,6 +19,8 @@ export class EventServer {
   #fileNames = {};
   // live tasks that have not opened their file yet
   #startingTasks = new Set();
+  // tasks whose file has ended or been unwound; a page goes on reporting until it closes
+  #endedTasks = new Set();
   constructor(reporter, numberOfTasks = 1, options = {}) {
     this.reporter = reporter;
     this.numberOfTasks = numberOfTasks;
@@ -42,8 +44,14 @@ export class EventServer {
   }
   report(id, event) {
     // a killed worker can still deliver what it queued: a late scope event would
-    // open or close another file's scope, while a late failure must still count
-    if (this.closedTasks.has(id) && SCOPE_EVENTS.has(event?.type)) return;
+    // open or close another file's scope, or the run's own, while a late failure
+    // must still count
+    if ((this.#endedTasks.has(id) || this.closedTasks.has(id)) && SCOPE_EVENTS.has(event?.type)) {
+      return;
+    }
+    if (event?.test === 0 && (event.type === 'end' || event.type === 'terminated')) {
+      this.#endedTasks.add(id);
+    }
     if (event?.type === 'test' && event.test === 0 && this.#startingTasks.delete(id)) {
       this.#clearDeadline(id);
       this.#armDeadline(id);
@@ -95,6 +103,7 @@ export class EventServer {
     this.#reportTimeout(id);
     delete this.#fileNames[id];
     this.#startingTasks.delete(id);
+    this.#endedTasks.delete(id);
     this.closedTasks.add(id);
     this.#clearDeadline(id);
     this.liveTasks.delete(id);

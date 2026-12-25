@@ -106,4 +106,7 @@ const main = async () => {
   process.exitCode = hasFailed ? 1 : 0;
 };
 
-main().catch(error => console.error('ERROR:', error));
+main().catch(error => {
+  console.error('ERROR:', error);
+  process.exit(1);
+});

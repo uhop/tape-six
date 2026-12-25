@@ -279,6 +279,27 @@ test('control channel: a closed task opens and closes no scope', t => {
   );
 });
 
+// an `end` that a page sent after its `terminated` closed the run's own scope
+test('control channel: a file that has ended opens and closes no more scopes', t => {
+  for (const type of ['end', 'terminated']) {
+    const reporter = makeRecorder(),
+      w = new FakeWorker(reporter, 1, {});
+    w.execute(['slow.js']);
+    w.report('1', FILE_START);
+    w.report('1', {type: 'test', test: 1, name: 'inner'});
+    w.report('1', {type, test: 0});
+    w.report('1', {type: 'end', test: 1});
+    w.report('1', {type: 'end', test: 0});
+    w.report('1', FILE_START);
+    w.report('1', {type: 'assert', fail: true, name: 'late'});
+    t.deepEqual(
+      reporter.seen.map(event => event.type),
+      ['test', 'test', type, 'assert'],
+      `${type}: only the late failure gets through`
+    );
+  }
+});
+
 const startFailures = reporter =>
   reporter.seen.filter(event => event.fail && /^No tests started in \d+ms$/.test(event.name));
 

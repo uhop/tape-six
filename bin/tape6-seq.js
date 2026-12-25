@@ -126,4 +126,7 @@ const main = async () => {
   if (hasAbandonedTests() || worker.timedOutTasks.size) process.exit();
 };
 
-main().catch(error => console.error('ERROR:', error));
+main().catch(error => {
+  console.error('ERROR:', error);
+  process.exit(1);
+});

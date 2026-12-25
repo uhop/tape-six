@@ -147,6 +147,21 @@ test('a passing suite exits 0 in every mode', {timeout: 60000}, async t => {
   }
 });
 
+// a runner printed the error and exited 0
+test('an error inside a runner exits 1', {timeout: 60000}, async t => {
+  for (const runner of RUNNERS) {
+    const {code, stdout, stderr} = await runSuite({
+      bin: 'tests/cli/fixtures/internal-error/run.js',
+      files: [PASS_A],
+      flags: 'FO',
+      par: 1,
+      env: {RUNNER_BIN: runner.bin}
+    });
+    t.equal(code, 1, `${runner.label}: exits 1`);
+    t.matchString(stdout + stderr, /broken reporter/, `${runner.label}: says why`);
+  }
+});
+
 // tape6-proc passed such a file with `tests: 0` while the worker runners failed it
 test('a file that declares no tests fails under every runner', {timeout: 60000}, async t => {
   for (const runner of RUNNERS) {

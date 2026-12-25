@@ -12,7 +12,7 @@ const waitFor = async (predicate, deadline = 2000) => {
 };
 
 // a fake driver exposing exactly the API surface the base class uses
-const makeFakeDriver = () => {
+const makeFakeDriver = ({closeDelay = 0} = {}) => {
   const driver = {pages: [], contexts: [], closedContexts: 0, browserClosed: false};
   const makePage = context => {
     const handlers = {},
@@ -37,6 +37,7 @@ const makeFakeDriver = () => {
           if (context.closed) return;
           context.closed = true;
           ++driver.closedContexts;
+          if (closeDelay) await tick(closeDelay);
           context.page?.emit('close');
         }
       };
@@ -361,6 +362,52 @@ test('cooperative drain escalates to a context force-kill', async t => {
     reporter.events.some(event => event.type === 'terminated'),
     'the kill unwinds the scopes the page left open'
   );
+  await worker.cleanup();
+});
+
+const scopeEvents = reporter =>
+  reporter.events
+    .filter(event => ['test', 'end', 'terminated'].includes(event.type))
+    .map(event => event.type + ' ' + event.test);
+
+// a page goes on reporting until its context has closed: an `end` that came after the
+// `terminated` closed the run's own scope, and the summary threw
+test('a force-killed page opens and closes no more scopes', {timeout: 5000}, async t => {
+  const driver = makeFakeDriver({closeDelay: 100}),
+    reporter = makeReporter(),
+    worker = new FakeWorker(reporter, 1, {...OPTIONS, graceTimeout: 20}, driver);
+
+  const done = new Promise(resolve => (worker.done = resolve));
+  worker.execute(['tests/test-a.js']);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  const report = driver.pages[0].exposed.__tape6_reporter;
+  report('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
+  report('1', {type: 'test', test: 1, name: 'hung'});
+  worker.destroyTask('1', 'failOnce');
+  await waitFor(() => driver.closedContexts === 1);
+  report('1', {type: 'end', test: 1});
+  report('1', {type: 'end', test: 0});
+  await done;
+
+  t.deepEqual(scopeEvents(reporter), ['test 0', 'test 1', 'terminated 0']);
+  await worker.cleanup();
+});
+
+test('a page that has ended opens no more scopes', {timeout: 5000}, async t => {
+  const driver = makeFakeDriver({closeDelay: 100}),
+    reporter = makeReporter(),
+    worker = new FakeWorker(reporter, 1, {...OPTIONS}, driver);
+
+  const done = new Promise(resolve => (worker.done = resolve));
+  worker.execute(['tests/test-a.js']);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  const report = driver.pages[0].exposed.__tape6_reporter;
+  report('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
+  report('1', {type: 'end', test: 0});
+  report('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
+  await done;
+
+  t.deepEqual(scopeEvents(reporter), ['test 0', 'end 0']);
   await worker.cleanup();
 });
 

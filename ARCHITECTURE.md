@@ -237,15 +237,16 @@ events, so a deadline stops the run only under failOnce. Before the first report
 instead (`TAPE6_WORKER_START_TIMEOUT`, 30 s by default): at its end `EventServer` opens the file's
 scope, reports `No tests started in <n>ms`, and closes the task, which tears the worker down with no
 drain. A transport that prepares a page first overrides `armsStartLimit` and calls
-`armStartLimit(id)` once the page is ready. A closed task's late scope events (`test`, `end`,
-`terminated`) are dropped, since a killed worker can still deliver what it queued, while any other
-late event still counts. `close` is idempotent (`closedTasks`), and completion flushes any events
-still buffered in a retained lane rather than dropping them. On the hub side, `State.preprocess`
-stamps events `processed: true` on first touch; an aggregating reporter counts pre-stamped worker
-events by their own flags, so a terminated sibling's early-delivered `stopTest` cannot skip-poison
-the hub chain and mask a still-buffered failure as skipped. The in-tree proc runner
-(`src/runners/proc/`) implements it over the child's stdin, and each `tape-six-*` provider
-implements the same contract for its own transport. See `dev-docs/worker-control-channel.md`.
+`armStartLimit(id)` once the page is ready. Scope events (`test`, `end`, `terminated`) are dropped
+once their file has ended or its task has closed, since a killed worker can still deliver what it
+queued and a page reports until it closes, while any other late event still counts. `close` is
+idempotent (`closedTasks`), and completion flushes any events still buffered in a retained lane
+rather than dropping them. On the hub side, `State.preprocess` stamps events `processed: true` on
+first touch; an aggregating reporter counts pre-stamped worker events by their own flags, so a
+terminated sibling's early-delivered `stopTest` cannot skip-poison the hub chain and mask a
+still-buffered failure as skipped. The in-tree proc runner (`src/runners/proc/`) implements it over
+the child's stdin, and each `tape-six-*` provider implements the same contract for its own
+transport. See `dev-docs/worker-control-channel.md`.
 
 ### Deep equality
 

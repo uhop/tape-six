@@ -39,13 +39,7 @@ export const resolveBrowsers = (listValue, singular, supportedBrowsers) => {
   return badBrowser === undefined ? {browsers} : {badBrowser};
 };
 
-export const runDriverCli = async ({
-  packageUrl,
-  commandName,
-  description,
-  supportedBrowsers,
-  TestWorker
-}) => {
+const drive = async ({packageUrl, commandName, description, supportedBrowsers, TestWorker}) => {
   const rootFolder = process.cwd();
   const controlFetch = createControlFetch(rootFolder);
 
@@ -245,6 +239,7 @@ export const runDriverCli = async ({
       console.error('Error: ' + error.message);
       process.exit(1);
     }
+    process.once('exit', () => serverChild.kill());
     options.flags.serverUrl = serverUrl;
   } else {
     await requireServer(serverUrl, secure);
@@ -255,14 +250,9 @@ export const runDriverCli = async ({
       (browsers.length > 1 ? `browsers: ${browsers.join(', ')}` : `browser: ${browsers[0]}`)
   );
 
-  const shutdown = code => {
-    serverChild?.kill();
-    process.exit(code);
-  };
-
   process.on('uncaughtException', (error, origin) => {
     console.error('UNHANDLED ERROR:', origin, error);
-    shutdown(1);
+    process.exit(1);
   });
 
   let files = [];
@@ -283,7 +273,7 @@ export const runDriverCli = async ({
         'No test files found on the server.'
       )
     );
-    shutdown(1);
+    process.exit(1);
   }
 
   let importmap = null;
@@ -344,5 +334,12 @@ export const runDriverCli = async ({
   await new Promise(r => process.stdout.write('', r));
   process.exitCode = failedBrowsers.length ? 1 : 0;
 };
+
+// an open browser holds the process, so an error in here has to end it
+export const runDriverCli = config =>
+  drive(config).catch(error => {
+    console.error('ERROR:', error);
+    process.exit(1);
+  });
 
 export default runDriverCli;

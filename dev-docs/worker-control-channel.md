@@ -232,10 +232,17 @@ Time-based termination decomposes into two layers that share the same `terminate
   registers its tests with whichever file runs then. Deno can't stop a blocked worker, so
   `tape6-deno` exits after its report when a file was stopped at a limit.
 
-  **A killed worker may report too late.** It can still deliver a message it queued before the kill:
-  a late `test` opened a scope nothing closed, the next file nested inside it, and the run lost its
-  final summary. The server drops scope events (`test`, `end`, `terminated`) from a closed task and
-  forwards anything else, since a late failure must still count.
+  **A killed worker may report too late.** It can still deliver a message it queued before the kill,
+  and a page goes on reporting until its context has closed. A late `test` opened a scope nothing
+  closed, the next file nested inside it, and the run lost its final summary. A late `end` closed
+  the run's own scope: every file after it printed a summary, and the last one threw (reproduced
+  2026-12-25 in all three engines, with a sibling that ended within 100 ms of its force-kill). The
+  server drops scope events (`test`, `end`, `terminated`) once their file has ended or its task has
+  closed, and forwards anything else, since a late failure must still count.
+
+  **An error inside a runner exits `1`.** Each bin catches it, prints it, and calls
+  `process.exit(1)`: open workers or a browser hold the process, and without the status the run read
+  as a pass.
 
 So Layer 1 stays the ergonomic per-test annotation; Layer 2 is the backstop that makes any deadline
 real even when the test won't cooperate. The per-test `timeout` and the worker deadline are not
