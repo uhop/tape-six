@@ -119,7 +119,7 @@ The object passed to test functions. Provides assertions and test control.
 
 ### Hooks
 
-Hooks can be registered as standalone functions or via test options or Tester methods.
+Hooks can be registered as standalone functions or via test options or Tester methods. An error in a hook is a failure that names the hook, and the run goes on: a failed `beforeAll` keeps the tests of its scope from running (listed as `NOT RUN`), a failed `beforeEach` fails its test without running it, and a failed `afterEach` or `afterAll` doesn't keep the other cleanup hooks from running.
 
 ```js
 import {test, beforeAll, afterAll, beforeEach, afterEach} from 'tape-six';

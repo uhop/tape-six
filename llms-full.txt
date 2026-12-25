@@ -254,7 +254,7 @@ test('suite', opts, async t => {
 });
 ```
 
-Multiple hooks of the same type run in registration order (before) or reverse order (after).
+Multiple hooks of the same type run in registration order (before) or reverse order (after). An error in a hook is a failure that names the hook, and the run goes on: a failed `beforeAll` keeps the tests of its scope from running (listed as `NOT RUN`), a failed `beforeEach` fails its test without running it, and a failed `afterEach` or `afterAll` doesn't keep the other cleanup hooks from running.
 
 ## Plugins
 

@@ -383,6 +383,19 @@ test('suite B', dbOpts, async t => {
 });
 ```
 
+### When a hook throws
+
+An error in a hook is reported as a failure that names the hook, and the rest of the run goes on:
+
+- `beforeAll` — no test of its scope runs. The report lists each one as `NOT RUN`, and the
+  `afterAll` hooks still run.
+- `beforeEach` — its test fails without running. The next test runs.
+- `afterEach` — the failure follows its test and names it. The next test runs.
+- `afterAll` — the test that holds the hook fails, or the file does.
+
+`afterEach` and `afterAll` hooks run from the last to the first, and one that throws doesn't keep
+the others from running.
+
 ## Migrating from other test frameworks
 
 `tape-six` supports `describe`/`it` and `before`/`after` aliases. When called inside a test body,

@@ -26,7 +26,8 @@ import {
   getAfterEach,
   clearAfterEach,
   abandonTests,
-  hasAbandonedTests
+  hasAbandonedTests,
+  reportHookError
 } from './src/test.js';
 import {isStopTest} from './src/State.js';
 import {selectTimer} from './src/utils/timer.js';
@@ -314,7 +315,11 @@ const testRunner = async () => {
       await new Promise(resolve => defer(resolve));
     }
 
-    await currentState?.runAfterAll();
+    try {
+      await currentState?.runAfterAll();
+    } catch (error) {
+      reportHookError(reporter, 'afterAll', error);
+    }
 
     // a bail-out aborts the run without failing an assertion — without the flag
     // a directly-run file exits 0 on it

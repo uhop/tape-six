@@ -87,6 +87,8 @@ export class State {
   beforeEach: Hook[];
   afterEach: Hook[];
   isBeforeAllUsed: boolean;
+  /** Set when a `beforeAll` hook threw: no test of this scope runs then. */
+  isBeforeAllFailed: boolean;
 
   /** Aborted when the test ends — backs `t.signal`. */
   get signal(): AbortSignal;

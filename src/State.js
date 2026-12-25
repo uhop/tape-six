@@ -151,6 +151,20 @@ const serialize = object => {
   });
 };
 
+// last to first; one that throws does not keep the others from cleaning up
+const runCleanups = async hooks => {
+  const errors = [];
+  for (let i = hooks.length - 1; i >= 0; --i) {
+    try {
+      await hooks[i]();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length > 1) throw new AggregateError(errors, errors.length + ' hooks failed');
+  if (errors.length) throw errors[0];
+};
+
 export class State {
   constructor(parent, {name, test, time, skip, todo, failOnce, timer}) {
     this.parent = parent;
@@ -177,6 +191,7 @@ export class State {
     this.beforeEach = [];
     this.afterEach = [];
     this.isBeforeAllUsed = false;
+    this.isBeforeAllFailed = false;
   }
 
   get signal() {
@@ -205,12 +220,15 @@ export class State {
   // overlapping callers share one run of the hooks
   async runBeforeAll() {
     const run = (this.#beforeAllRun ??= (async () => {
-      for (const fn of this.beforeAll) {
-        await fn();
+      try {
+        for (const fn of this.beforeAll) {
+          await fn();
+        }
+      } finally {
+        // beforeAll hooks run only once, and afterAll cleans up after a failed one too
+        this.beforeAll = [];
+        this.isBeforeAllUsed = true;
       }
-      // beforeAll hooks run only once
-      this.beforeAll = [];
-      this.isBeforeAllUsed = true;
     })());
     try {
       await run;
@@ -222,11 +240,12 @@ export class State {
   async runAfterAll() {
     if (!this.isBeforeAllUsed) return;
     const run = (this.#afterAllRun ??= (async () => {
-      for (let i = this.afterAll.length - 1; i >= 0; --i) {
-        await this.afterAll[i]();
+      try {
+        await runCleanups(this.afterAll);
+      } finally {
+        this.afterAll = [];
+        this.isBeforeAllUsed = false;
       }
-      this.afterAll = [];
-      this.isBeforeAllUsed = false;
     })());
     try {
       await run;
@@ -241,10 +260,8 @@ export class State {
     }
   }
 
-  async runAfterEach() {
-    for (let i = this.afterEach.length - 1; i >= 0; --i) {
-      await this.afterEach[i]();
-    }
+  runAfterEach() {
+    return runCleanups(this.afterEach);
   }
 
   preprocess(event) {

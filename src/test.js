@@ -125,11 +125,11 @@ export const abandonTests = error => {
 // a body abandoned or past its end: its t.test() would open a scope inside another test
 const closedTesters = new WeakSet();
 
-const reportError = (tester, error) => {
+const reportError = (tester, error, hook) => {
   if (isAssertionError(error)) {
     tester.reporter.report({
       type: 'assertion-error',
-      name: String(error),
+      name: (hook ? hook + ': ' : '') + String(error),
       test: tester.testNumber,
       marker: new Error(),
       time: tester.timer.now(),
@@ -146,7 +146,7 @@ const reportError = (tester, error) => {
   }
   tester.reporter.report({
     type: 'assert',
-    name: 'UNEXPECTED EXCEPTION: ' + String(error),
+    name: 'UNEXPECTED EXCEPTION' + (hook ? ' in ' + hook : '') + ': ' + String(error),
     test: tester.testNumber,
     marker: new Error(),
     time: tester.timer.now(),
@@ -165,6 +165,10 @@ const reportError = (tester, error) => {
       time: tester.timer.now()
     });
 };
+
+// a hook's error outside any test, reported in the scope that is current
+export const reportHookError = (reporter, hook, error) =>
+  isStopTest(error) || reportError(new Tester(reporter.state.test, reporter), error, hook);
 
 const SETTLED = 'settled',
   TIMED_OUT = 'timed out';
@@ -241,9 +245,22 @@ class LateReporter {
 }
 
 export const runTests = async tests => {
-  const reporter = getReporter();
-  if (reporter.state.stopTest) return false;
-  await reporter.state.runBeforeAll();
+  const reporter = getReporter(),
+    scope = reporter.state;
+  if (scope.stopTest) return false;
+  try {
+    await scope.runBeforeAll();
+  } catch (error) {
+    if (!scope.isBeforeAllFailed) reportHookError(reporter, 'beforeAll', error);
+    scope.isBeforeAllFailed = true;
+  }
+  if (scope.isBeforeAllFailed) {
+    for (const {options, deferred} of tests) {
+      new Tester(++testCounter, reporter).comment('NOT RUN, beforeAll failed: ' + options.name);
+      deferred && deferred.resolve(scope);
+    }
+    return !scope.stopTest;
+  }
   for (let i = 0; i < tests.length; ++i) {
     if (reporter.state.stopTest) return false;
     const {options, deferred} = tests[i],
@@ -255,9 +272,14 @@ export const runTests = async tests => {
       continue;
     }
     testers.push(tester);
-    let ownSignal = null;
+    let ownSignal = null,
+      failedHook = null;
     try {
       await reporter.state.runBeforeEach();
+    } catch (error) {
+      failedHook = {error};
+    }
+    try {
       tester.reporter.report({
         type: 'test',
         name: options.name,
@@ -274,6 +296,7 @@ export const runTests = async tests => {
       if (typeof options.beforeEach == 'function')
         reporter.state.beforeEach.push(options.beforeEach);
       if (typeof options.afterEach == 'function') reporter.state.afterEach.push(options.afterEach);
+      if (failedHook) throw failedHook.error;
       if (options.testFn) {
         const result = options.testFn(tester);
         if (result && typeof result == 'object' && typeof result.then == 'function') {
@@ -290,11 +313,15 @@ export const runTests = async tests => {
           time: tester.timer.now()
         });
       } else {
-        reportError(tester, error);
+        reportError(tester, error, failedHook && 'beforeEach');
       }
     }
     await tester.dispose();
-    await tester.state?.runAfterAll();
+    try {
+      await tester.state?.runAfterAll();
+    } catch (error) {
+      reportHookError(reporter, 'afterAll', error);
+    }
     testers.pop();
     if (
       tester.planned !== undefined &&
@@ -320,7 +347,11 @@ export const runTests = async tests => {
     });
     closedTesters.add(tester);
     tester.reporter = new LateReporter(reporter, options.name, ownSignal);
-    await reporter.state.runAfterEach();
+    try {
+      await reporter.state.runAfterEach();
+    } catch (error) {
+      reportHookError(reporter, `afterEach of "${options.name}"`, error);
+    }
     deferred && deferred.resolve(tester.state);
   }
   return true;

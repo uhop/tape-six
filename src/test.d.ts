@@ -71,6 +71,9 @@ export const runTests: (tests: QueuedTest[]) => Promise<boolean>;
  */
 export const abandonTests: (error: unknown) => void;
 
+/** Report an error that a hook threw outside any test, in the reporter's current scope. */
+export const reportHookError: (reporter: OutputReporter, hook: string, error: unknown) => void;
+
 /** Whether this process stopped waiting for a test body: at its timeout, or by `abandonTests`. */
 export const hasAbandonedTests: () => boolean;
 
