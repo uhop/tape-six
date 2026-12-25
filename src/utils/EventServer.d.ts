@@ -123,6 +123,12 @@ export class EventServer {
   /** Start the limit on a task's first report; a no-op once the task has reported. */
   armStartLimit(id: string): void;
 
+  /**
+   * DATA plane: report a file that failed to load, before any of its own events. It opens and
+   * closes the file's scope, and leaves `close(id)` to the transport.
+   */
+  reportLoadFailure(id: string, fileName: string, error: unknown): void;
+
   /** Start a worker for `fileName` now if a slot is free, else queue it. */
   createTask(fileName: string): void;
   /** `createTask` every file. */

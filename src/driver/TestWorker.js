@@ -82,30 +82,10 @@ export class TestWorker extends EventServer {
         // exists, so no 'close' event can drive completion — and without a
         // reported failure the run would exit 0 (a false pass).
         this.logError('Failed to run test:', fileName, error);
-        this.#failToLoad(id, fileName, error);
+        this.reportLoadFailure(id, fileName, error);
         this.close(id);
       });
     return id;
-  }
-
-  // opens and closes the file's own scope, or the failure names no file
-  #failToLoad(id, fileName, error) {
-    const name = 'FILE: /' + fileName;
-    this.report(id, {type: 'test', test: 0, name});
-    this.report(id, {
-      type: 'comment',
-      name: 'fail to load: ' + (error?.message || error),
-      test: 0
-    });
-    this.report(id, {
-      name: String(error),
-      test: 0,
-      marker: new Error(),
-      operator: 'error',
-      fail: true,
-      data: {actual: error}
-    });
-    this.report(id, {type: 'end', test: 0, name, fail: true});
   }
 
   // Each task runs in its own BrowserContext + Page (full origin/storage
@@ -128,7 +108,7 @@ export class TestWorker extends EventServer {
       // a stop or a start limit tears pages down, and reports its own verdict
       if (this.stopRequested || this.timedOutTasks.has(id)) return;
       hasFailed = true;
-      this.#failToLoad(id, fileName, error);
+      this.reportLoadFailure(id, fileName, error);
     };
     try {
       context = await this.newContext(this.browser, {insecure: this.insecure});

@@ -219,6 +219,25 @@ export class EventServer {
     if (this.options.failOnce) this.#requestStop();
     this.close(id);
   }
+  // opens and closes the file's own scope, or the failure names no file
+  reportLoadFailure(id, fileName, error) {
+    const name = 'FILE: /' + fileName;
+    this.report(id, {type: 'test', test: 0, name});
+    this.report(id, {
+      type: 'comment',
+      name: 'fail to load: ' + (error?.message || error),
+      test: 0
+    });
+    this.report(id, {
+      name: String(error),
+      test: 0,
+      marker: new Error(),
+      operator: 'error',
+      fail: true,
+      data: {actual: error}
+    });
+    this.report(id, {type: 'end', test: 0, name, fail: true});
+  }
   // counts from the file's first report, so a slow start leaves its tests the whole budget
   #armDeadline(id) {
     if (this.workerTimeout > 0) {
