@@ -315,7 +315,7 @@ A list of files (the configured lists, the command line, the web app's `?q=`) ca
 - a folder, for the configured test files inside it (not in the lists that run by default, such as `tests`);
 - a glob pattern with `*`, `**`, `?`, `[ab]`, or `{a,b}`, which skips `node_modules` unless it names it;
 - `@name`, for one group of the `tape6` section, `tests`, `cli`, and `browser` included;
-- `!` before any of these, to remove its files from what the list has so far. On the command line, a list that starts with `!` starts from the configured files.
+- `!` before any of these, to remove its files from what the list has so far. Inside a group it affects that group alone, but a run with no list joins its lists into one, so there a `!` in `tests` also removes files that `cli`, `node`, or `browser` added. On the command line, a list that starts with `!` starts from the configured files.
 
 Quote groups, exclusions, and patterns in a shell: `npx tape6 '@dom' tests/test-foo.js`, `npx tape6 '!@dom'`. A file whose name starts with `@` or `!` is written `./@name.js`. A named file, folder, or group that doesn't exist, or a group that contains itself, fails the run before its first test, and the message names every wrong entry.
 

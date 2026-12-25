@@ -808,8 +808,10 @@ run by default, such as `tests`, can't hold a folder.
   it.
 - `@name` stands for one group of the `tape6` section, `tests`, `cli`, and `browser` included. A
   group can name other groups.
-- `!` before any entry removes its files from what the list has so far. On the command line, a list
-  that starts with `!` starts from the configured files.
+- `!` before any entry removes its files from what the list has so far. Inside a group it affects
+  that group alone, but a run with no list joins its lists into one, so there a `!` in `tests` also
+  removes files that `cli`, `node`, or `browser` added. On the command line, a list that starts with
+  `!` starts from the configured files.
 - Quote `'@name'`, `'!…'`, and patterns, since shells give those characters a meaning of their own.
 - Write `./@name.js` for a file whose name starts with `@` or `!`.
 

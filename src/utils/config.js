@@ -129,15 +129,24 @@ export class FileListError extends Error {
   }
 }
 
-export const resolvePatterns = async (rootFolder, patterns, type = runtime.name) => {
-  const {cfg} = await readConfig(rootFolder),
-    usual = toReferences(getUsualGroups(cfg, type)),
+const NOTHING_TO_EXCLUDE_FROM = 'starts with an exclusion, and has no files before it';
+
+// with no `patterns`, the usual files
+const resolveFiles = async (rootFolder, patterns, type, traceFn) => {
+  const {cfg} = await readConfig(rootFolder, traceFn),
     problems = new Map(),
     fail = (entry, note) => (problems.set(entry, note), new Set());
 
+  // the usual groups make one list, so an exclusion in `tests` reaches the files of `cli`
+  const resolveUsual = () => {
+    const names = getUsualGroups(cfg, type),
+      list = names.flatMap(name => getGroup(cfg, name));
+    if (list[0]?.[0] === '!') return fail('@' + names[0], NOTHING_TO_EXCLUDE_FROM);
+    return resolveList(list, {isUsual: true, trail: []});
+  };
+
   let usualFiles = null;
-  const getUsualFiles = async () =>
-    (usualFiles ??= await resolveList(usual, {isUsual: true, trail: []}));
+  const getUsualFiles = async () => (usualFiles ??= await resolveUsual());
 
   const resolveGroup = (name, {isUsual, trail}) => {
     const list = getGroup(cfg, name),
@@ -150,8 +159,7 @@ export const resolvePatterns = async (rootFolder, patterns, type = runtime.name)
       const loop = [...trail.slice(trail.indexOf(name)), name];
       return fail(entry, 'contains itself, ' + toReferences(loop).join(' -> '));
     }
-    if (list[0][0] === '!')
-      return fail(entry, 'starts with an exclusion, and has no files before it');
+    if (list[0][0] === '!') return fail(entry, NOTHING_TO_EXCLUDE_FROM);
     return resolveList(list, {isUsual, trail: [...trail, name]});
   };
 
@@ -167,8 +175,7 @@ export const resolvePatterns = async (rootFolder, patterns, type = runtime.name)
     return inside.size ? inside : fail(item, 'no test files in this folder');
   };
 
-  const resolveList = async (list, context) => {
-    let result = new Set();
+  const resolveList = async (list, context, result = new Set()) => {
     for (const entry of list) {
       const isExclusion = entry[0] === '!',
         item = isExclusion ? entry.slice(1) : entry,
@@ -180,18 +187,21 @@ export const resolvePatterns = async (rootFolder, patterns, type = runtime.name)
     return result;
   };
 
-  const result = await resolveList(patterns[0]?.[0] === '!' ? [...usual, ...patterns] : patterns, {
-    isUsual: false,
-    trail: []
-  });
+  const startsFromUsual = !patterns || patterns[0]?.[0] === '!',
+    result = await resolveList(
+      patterns ?? [],
+      {isUsual: false, trail: []},
+      startsFromUsual ? await getUsualFiles() : new Set()
+    );
   if (problems.size) throw new FileListError(problems);
   return [...result].map(name => path.normalize(name));
 };
 
-export const resolveTests = async (rootFolder, type, traceFn) => {
-  const {cfg} = await readConfig(rootFolder, traceFn);
-  return resolvePatterns(rootFolder, toReferences(getUsualGroups(cfg, type)), type);
-};
+export const resolvePatterns = (rootFolder, patterns, type = runtime.name) =>
+  resolveFiles(rootFolder, patterns, type);
+
+export const resolveTests = (rootFolder, type, traceFn) =>
+  resolveFiles(rootFolder, null, type, traceFn);
 
 export const noFilesMessage = async (files, rootFolder, type, headline = 'No files found.') => {
   const {cfg, source} = await readConfig(rootFolder),

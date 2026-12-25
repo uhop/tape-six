@@ -139,6 +139,54 @@ test('a group stands for its files', async t => {
   ]);
 });
 
+// each list on its own would run a file that another one excludes
+test('a run that names no files joins its lists into one', async t => {
+  const folder = path.join(root, 'joined');
+  for (const name of ['test-a.js', 'test-n.js', 'test-b.cjs', 'test-slow.cjs']) {
+    mkdirSync(path.join(folder, 'tests'), {recursive: true});
+    writeFileSync(path.join(folder, 'tests', name), '');
+  }
+  const run = async (config, ...list) => {
+    writeFileSync(path.join(folder, 'tape6.json'), JSON.stringify(config));
+    try {
+      return toPosix(
+        await (list.length ? resolvePatterns(folder, list, 'node') : resolveTests(folder, 'node'))
+      );
+    } catch (error) {
+      return error.message;
+    }
+  };
+
+  const config = {
+    node: '/tests/test-n.js',
+    cli: ['/tests/test-*.cjs'],
+    tests: ['/tests/test-*.js', '!/tests/test-slow.cjs', '!/tests/test-n.js']
+  };
+  t.deepEqual(await run(config), ['tests/test-b.cjs', 'tests/test-a.js']);
+  t.deepEqual(
+    await run(config, '!tests/test-b.cjs'),
+    ['tests/test-a.js'],
+    'and so does a leading !'
+  );
+  t.deepEqual(await run(config, 'tests'), ['tests/test-b.cjs', 'tests/test-a.js'], 'and a folder');
+  t.deepEqual(
+    await run(config, '@cli', '@tests'),
+    ['tests/test-b.cjs', 'tests/test-slow.cjs', 'tests/test-a.js'],
+    'a group that a list names stands alone'
+  );
+  t.deepEqual(
+    await run({cli: ['/tests/test-*.cjs'], tests: ['!/tests/test-slow.cjs']}),
+    ['tests/test-b.cjs'],
+    'a list can hold exclusions alone'
+  );
+  t.matchString(
+    await run({node: ['!/tests/test-n.js'], tests: ['/tests/test-*.js']}),
+    /@node: starts with an exclusion/,
+    'with nothing before it, an exclusion is a mistake'
+  );
+  t.matchString(await run({tests: ['/tests']}), /\/tests: a folder, name the files in it/);
+});
+
 test('a list with a mistake says what is wrong, all at once', async t => {
   t.matchString(
     await failure('tests/test-a.js', 'tests/test-typo.js'),
