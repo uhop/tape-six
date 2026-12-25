@@ -329,21 +329,27 @@ The following methods are available (all `msg` arguments are optional):
   - `deepLooseEqual(a, b, msg)` &mdash; asserts that `a` and `b` are deeply loosely equal.
     - Individual components of `a` and `b` are compared recursively using the loose equality.
   - `notDeepLooseEqual(a, b, msg)` &mdash; asserts that `a` and `b` are not deeply loosely equal.
-  - `throws(fn, msg)` &mdash; asserts that `fn` throws. Returns the thrown value for further checks.
+  - `throws(fn, matcher, msg)` &mdash; asserts that `fn` throws. Returns the thrown value for
+    further checks.
     - `fn` is called with no arguments in the global context.
+    - `matcher` is optional and checks the thrown value. See
+      [Matchers for thrown and resolved values](https://github.com/uhop/tape-six/blob/master/TESTING.md#matchers-for-thrown-and-resolved-values).
   - `doesNotThrow(fn, msg)` &mdash; asserts that `fn` does not throw.
   - `matchString(string, regexp, msg)` &mdash; asserts that `string` matches `regexp`.
   - `doesNotMatchString(string, regexp, msg)` &mdash; asserts that `string` does not match `regexp`.
   - `match(a, b, msg)` &mdash; asserts that `a` matches `b`.
+    - A plain-object pattern doesn't match a class instance, such as an `Error`.
     - See [deep6's match()](<https://github.com/uhop/deep6/wiki/match()>) for details.
   - `doesNotMatch(a, b, msg)` &mdash; asserts that `a` does not match `b`.
-  - `rejects(promise, msg)` &mdash; asserts that `promise` rejects. Resolves to the rejection reason
-    for further checks.
+  - `rejects(promise, matcher, msg)` &mdash; asserts that `promise` rejects. Resolves to the
+    rejection reason for further checks.
     - This is an asynchronous method. It is likely to be waited for.
+    - `matcher` is optional and checks the rejection reason, as in `throws()`.
     - `doesNotResolve()` &mdash; an alias of `rejects()`.
-  - `resolves(promise, msg)` &mdash; asserts that `promise` resolves. Resolves to the resolved value
-    for further checks.
+  - `resolves(promise, matcher, msg)` &mdash; asserts that `promise` resolves. Resolves to the
+    resolved value for further checks.
     - This is an asynchronous method. It is likely to be waited for.
+    - `matcher` is optional and checks the resolved value, as in `throws()`.
     - `doesNotReject()` &mdash; an alias of `resolves()`.
 - Embedded test suites (all of them are asynchronous and should be waited for):
   - `test(name, options, testFn)` &mdash; runs a test suite asynchronously. See `test()` above.

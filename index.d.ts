@@ -5,7 +5,9 @@
  * - An `Error` subclass — checks `instanceof`.
  * - A `RegExp` — tested against `value.message` when the value is an `Error`, otherwise against `String(value)`.
  * - A predicate function — called with the value; truthy return = match.
- * - An object pattern — uses deep6's `match` for structural matching.
+ * - An object pattern — uses deep6's `match` for structural matching: every key it names must be
+ *   present. A plain-object pattern doesn't match a class instance, such as an `Error`: check an
+ *   instance with its class, a `RegExp`, or a predicate.
  * - `null` or any primitive — strict equality.
  */
 export type AssertionMatcher =
@@ -541,7 +543,8 @@ export declare interface Tester {
    * - an `Error` subclass (checks `instanceof`)
    * - a `RegExp` (tested against `value.message` when the thrown value is an `Error`, otherwise against `String(value)`)
    * - a predicate function (called with the thrown value; truthy return = match)
-   * - an object pattern (uses deep6's `match`)
+   * - an object pattern (uses deep6's `match`; a plain-object pattern doesn't match a class
+   *   instance, such as an `Error`)
    * - `null` or any primitive (strict equality)
    * @param fn - The function to test
    * @param matcher - The matcher to apply to the thrown value
@@ -574,7 +577,8 @@ export declare interface Tester {
   doesNotMatchString(string: string, regexp: RegExp, message?: string): void;
 
   /**
-   * Asserts that `actual` matches `expected`. This is a structural object comparison.
+   * Asserts that `actual` matches `expected`. This is a structural object comparison: every key
+   * `expected` names must be present, and a plain object doesn't match a class instance.
    * @param actual - The actual value
    * @param expected - The expected value
    * @param message - Optional message to display if the assertion fails
