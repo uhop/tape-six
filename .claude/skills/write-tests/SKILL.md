@@ -25,6 +25,7 @@ A test is worth keeping when it fails on wrong code. Check each test against the
 - Check a value or a relation. Printing output, or checking that a call ran, passes on wrong code too.
 - If the test would still pass with every function under test returning `undefined`, rewrite it.
 - Test the usage the API supports. A test of an unsupported call pins behavior the docs leave open.
+- Prefer the real thing: a browser for browser code, a local server, a temporary directory, a short real timeout, or a value passed in as an argument. A fake is often incomplete, and it can break code that you didn't mean to test. When you must fake something, replace only that one function, and restore it before the test ends.
 - Reproduce a hard bug in a scratch harness outside the suite, then commit the smallest test that fails without the fix.
 
 ## Steps
