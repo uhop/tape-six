@@ -502,6 +502,9 @@ Test output can be controlled by flags. See
 
 The most recent releases:
 
+- 1.19.0 _New: named test groups (`npx tape6 '@dom'`) and a filter by test name (`--filter`). A test
+  past its `timeout`, a missing test file, and a `tape6-proc` file with no tests now fail the run.
+  Bug fixes: stuck files, broken pages, and failing hooks no longer hang a run or cut it short._
 - 1.18.1 _Bug fixes: `TAPE6_WORKER_TIMEOUT` fails the file that reaches it and no longer stops the
   files after it, fail-once stops a `tape6-seq` run under the TAP reporter, `tape6-proc` no longer
   waits out the grace period after a crash._

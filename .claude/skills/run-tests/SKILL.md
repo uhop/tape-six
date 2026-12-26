@@ -35,7 +35,7 @@ All test scripts pass `--flags FO` by default.
 The exit status is the verdict. Read it first, and read the output only to find what failed.
 
 - `0` — every test passed.
-- `1` — the run failed: a failed assertion outside a `todo` test, a bail-out (`t.bailOut()`), a test file that throws while loading or declares no tests, a worker stopped by `TAPE6_WORKER_TIMEOUT`, a list that names a missing file or group, or "No files found." when the patterns match nothing. Those messages name each wrong entry, or list the patterns and where they came from, and mark a pattern that arrived with its quotes.
+- `1` — the run failed: a failed assertion outside a `todo` test, a bail-out (`t.bailOut()`), a test file that throws while loading or declares no tests, a file that starts no test within `TAPE6_WORKER_START_TIMEOUT`, a worker stopped by `TAPE6_WORKER_TIMEOUT`, a list that names a missing file or group, or "No files found." when the patterns match nothing. Those messages name each wrong entry, or list the patterns and where they came from, and mark a pattern that arrived with its quotes.
 
 A test file run directly (`node tests/test-foo.js`) exits the same way. A file that throws while loading then prints only Node's error.
 
