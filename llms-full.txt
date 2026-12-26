@@ -148,7 +148,7 @@ The `Tester` object is passed to test functions. All `msg` arguments are optiona
 
 ### Properties
 
-- `signal` — `AbortSignal` triggered when the test is stopped or timed out.
+- `signal` — `AbortSignal` triggered when the test is stopped or timed out. An `AbortError` that the test rejects with after that is not reported as a failure of its own.
 - `any` (alias `_`) — wildcard for deep equality matching.
 
 ### Assert methods

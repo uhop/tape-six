@@ -176,7 +176,10 @@ const SETTLED = 'settled',
 let abandonedBodies = 0;
 export const hasAbandonedTests = () => abandonedBodies > 0;
 
-const settleOrAbandon = async (tester, options, result) => {
+// by name: WebKit's fetch() rejects with an AbortError of its own, not with the signal's reason
+const isOwnAbort = (error, signal) => signal?.aborted && error?.name === 'AbortError';
+
+const settleOrAbandon = async (tester, options, result, signal) => {
   let timer = null;
   const outcomes = [
     result.then(() => SETTLED),
@@ -198,7 +201,10 @@ const settleOrAbandon = async (tester, options, result) => {
   if (outcome === SETTLED) return;
   ++abandonedBodies;
   closedTesters.add(tester);
-  result.then(null, error => isStopTest(error) || reportError(tester, error));
+  result.then(
+    null,
+    error => isStopTest(error) || isOwnAbort(error, signal) || reportError(tester, error)
+  );
   if (outcome === TIMED_OUT) {
     try {
       tester.reporter.report({
@@ -300,11 +306,11 @@ export const runTests = async tests => {
       if (options.testFn) {
         const result = options.testFn(tester);
         if (result && typeof result == 'object' && typeof result.then == 'function') {
-          await settleOrAbandon(tester, options, result);
+          await settleOrAbandon(tester, options, result, ownSignal);
         }
       }
     } catch (error) {
-      if (isStopTest(error)) {
+      if (isStopTest(error) || isOwnAbort(error, ownSignal)) {
         tester.reporter.report({
           type: 'comment',
           name: 'Stop tests: ' + String(error),

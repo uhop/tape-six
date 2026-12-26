@@ -211,7 +211,8 @@ test('partial match', t => {
 ### Async cancellation with `t.signal`
 
 `t.signal` is an `AbortSignal` that fires when the test ends, times out, or is stopped. Pass it to
-long-running async work so it cancels cleanly:
+long-running async work so it cancels cleanly. The `AbortError` that this work then rejects with is
+not reported as a failure of its own:
 
 ```js
 test('aborts on test end', async t => {
