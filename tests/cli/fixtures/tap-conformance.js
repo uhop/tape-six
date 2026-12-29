@@ -2,7 +2,7 @@ import test from '../../../index.js';
 
 test('outer suite', async t => {
   t.ok(true, 'first');
-  await t.test('nested child', async tt => {
+  await t.test('nested child\nnot ok 2 - sample', async tt => {
     tt.equal(1, 1, 'child assert');
     await tt.test('grandchild', ttt => {
       ttt.pass('deep assert');

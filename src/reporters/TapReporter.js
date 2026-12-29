@@ -21,6 +21,9 @@ const styles = {
   stderr: 'color: darkred; font-style: italic;'
 };
 
+// a line break would start a TAP line of its own
+const toOneLine = name => String(name).replace(/[\r\n]\s*/g, ' ');
+
 const formatValue = value => {
   if (typeof value == 'string') return value;
   if (value && value[signature] === signature) {
@@ -87,13 +90,13 @@ export class TapReporter extends Reporter {
       case 'test':
         event = this.onTest(event);
         this.open();
-        event.name && this.write('# start: ' + event.name, 'info');
+        event.name && this.write('# start: ' + toOneLine(event.name), 'info');
         break;
       case 'end':
         const theState = this.onEnd(event);
         event.name &&
           this.write(
-            '# finish: ' + theState.name + ' # time=' + event.diffTime.toFixed(3) + 'ms',
+            '# finish: ' + toOneLine(theState.name) + ' # time=' + event.diffTime.toFixed(3) + 'ms',
             'info'
           );
         if (this.depth) break;
@@ -156,7 +159,7 @@ export class TapReporter extends Reporter {
       case 'bail-out':
         this.open();
         text = 'Bail out!';
-        event.name && (text += ' ' + event.name);
+        event.name && (text += ' ' + toOneLine(event.name));
         this.write(text, 'bail-out');
         break;
       case 'assert':

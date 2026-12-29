@@ -74,3 +74,22 @@ test('TapReporter strips the internal signature from diagnostics', t => {
     'stack frames are quoted list items'
   );
 });
+
+test('TapReporter keeps names with line breaks on one line', t => {
+  const {lines, write} = capture();
+  const reporter = new TapReporter({write});
+  reporter.report({type: 'test', test: 0, name: ''});
+  reporter.report({type: 'test', test: 1, name: 'first\nnot ok 2 - second\r\n    third'});
+  reporter.report({type: 'bail-out', test: 1, name: 'stop\nnot ok 3 - now'}, true);
+  reporter.report({type: 'end', test: 1, name: 'first\nnot ok 2 - second\r\n    third'});
+  t.deepEqual(
+    lines.map(line => line.replace(/ # time=.*$/, '')),
+    [
+      'TAP version 13',
+      '# start: first not ok 2 - second third',
+      'Bail out! stop not ok 3 - now',
+      '# finish: first not ok 2 - second third'
+    ],
+    'the test name and the bail-out reason each take one line'
+  );
+});
