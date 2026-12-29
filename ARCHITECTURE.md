@@ -148,7 +148,9 @@ Hooks are scoped to their registration level:
 
 All reporters implement `report(event, suppressStopTest = false)`. The method:
 
-1. Calls `this.state?.preprocess(event)` to update counters and enrich the event.
+1. Calls `this.state?.preprocess(event)` to update counters and enrich the event. A failure's
+   location is the assertion's caller. When the stack has no caller outside tape-six, as after a
+   timeout or a tail call in JavaScriptCore, it is the line that declared the test.
 2. Handles the event (output, DOM updates, forwarding, etc.).
 3. Calls `this.state?.postprocess(event, suppressStopTest)` to throw `StopTest` when `failOnce` is
    active and an assertion fails — unless `suppressStopTest` is `true`.

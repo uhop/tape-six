@@ -51,6 +51,20 @@ export const getStackList = error => {
   return stackList;
 };
 
+const nativeFrameRe = /(?:^|[(@])(?:<anonymous>|native(?::\d+:\d+)?|\[native code\])\)?$/;
+
+// tape-six's own files, spelled as this host spells them in a stack
+const ownPaths = (() => {
+  const [frame = ''] = getStackList(new Error()),
+    result = /((?:[a-z][a-z\d+.-]*:\/\/|\/|[a-z]:[\\/]).*)src([\\/])State\.js:/i.exec(frame);
+  if (!result) return [];
+  const [, root, separator] = result;
+  return ['src' + separator, 'bin' + separator, 'index.js:'].map(name => root + name);
+})();
+
+const isNativeFrame = frame => nativeFrameRe.test(frame);
+const isOwnFrame = frame => ownPaths.some(path => frame.includes(path));
+
 const isSerializedError = value =>
   value && typeof value == 'object' && value[signature] === signature && value.type === 'Error';
 
@@ -170,6 +184,7 @@ export class State {
     this.parent = parent;
     this.name = name || '';
     this.test = test || 0;
+    this.marker = null;
     parent = parent || {};
     this.skip = skip || parent.skip;
     this.todo = todo || parent.todo;
@@ -268,6 +283,20 @@ export class State {
     return runCleanups(this.afterEach);
   }
 
+  // where the test was declared, or its closest ancestor declared outside tape-six
+  #getDeclaration(test) {
+    let isFound = false;
+    for (const state of this) {
+      isFound ||= state.test === test;
+      if (!isFound || typeof state.marker?.stack != 'string') continue;
+      const frame = getStackList(state.marker).find(
+        frame => !isNativeFrame(frame) && !isOwnFrame(frame)
+      );
+      if (frame) return frame;
+    }
+    return undefined;
+  }
+
   preprocess(event) {
     // processed events were already stamped by the originating (worker) State
     // chain — re-merging this chain's skip miscounts buffered failures as skipped
@@ -319,13 +348,11 @@ export class State {
 
       if (!event.at && typeof event.marker?.stack == 'string') {
         event.stackList = getStackList(event.marker);
-        event.at =
-          event.stackList[
-            Math.min(
-              typeof event.markerIndex == 'number' ? event.markerIndex : 1,
-              event.stackList.length
-            )
-          ];
+        // JavaScriptCore drops the frame of a tail call, so the caller can be missing
+        const frame = event.stackList
+          .slice(typeof event.markerIndex == 'number' ? event.markerIndex : 1)
+          .find(frame => !isNativeFrame(frame));
+        event.at = frame && !isOwnFrame(frame) ? frame : this.#getDeclaration(event.test);
       }
     }
 

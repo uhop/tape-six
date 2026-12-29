@@ -1,5 +1,6 @@
 import test from '../index.js';
-import {getStackList, getErrorChain, signature} from '../src/State.js';
+import {State, getStackList, getErrorChain, signature} from '../src/State.js';
+import {Tester} from '../src/Tester.js';
 
 // Real `error.stack` captures, one per engine. tape-six's browser suite has only
 // ever been verified on headless Chrome, so the V8-only parser went unnoticed
@@ -82,5 +83,62 @@ test('getErrorChain yields a usable cause stack on every engine', t => {
     t.ok(chain, engine + ': a chain is produced');
     t.equal(chain.causes[0], 'Error: root boom', engine + ': the cause is labeled');
     t.equal(chain.causeStack.length, 3, engine + ': the root stack carries frames');
+  }
+});
+
+const locate = (state, event) =>
+  state.preprocess({type: 'assert', fail: true, operator: 'equal', ...event}).at;
+
+test('a failure with no caller outside tape-six is located where its test was declared', t => {
+  const outer = new State(null, {test: 1}),
+    inner = new State(outer, {test: 2});
+  outer.marker = new Error();
+  try {
+    new Tester(2, {}).plan('not a number');
+  } catch (error) {
+    inner.marker = error;
+  }
+  const [ownFrame] = getStackList(inner.marker),
+    marker = {stack: '    at ' + ownFrame};
+
+  t.matchString(ownFrame, /Tester\.js:\d+:\d+/, 'the error comes from tape-six');
+  t.equal(
+    locate(outer, {test: 1, marker, markerIndex: 0}),
+    getStackList(outer.marker)[0],
+    'the declaration stands in for a frame of tape-six'
+  );
+  t.equal(
+    locate(outer, {test: 1, marker, markerIndex: 1}),
+    getStackList(outer.marker)[0],
+    'and for a missing frame'
+  );
+  t.equal(
+    locate(inner, {test: 2, marker, markerIndex: 0}),
+    getStackList(inner.marker)[1],
+    'its frames of tape-six are passed over'
+  );
+  t.equal(locate(outer, {test: 3, marker, markerIndex: 0}), undefined, 'another test has no say');
+  inner.marker = marker;
+  t.equal(
+    locate(inner, {test: 2, marker, markerIndex: 0}),
+    getStackList(outer.marker)[0],
+    'a test declared by tape-six alone takes its parent'
+  );
+});
+
+test('a native frame is not a location', t => {
+  const user = {
+    v8Style: 'Object.testFn (file:///repo/tests/a.js:6:5)',
+    web: '@http://localhost:3000/tests/a.js:6:5'
+  };
+  for (const [stack, expected] of [
+    [
+      '    at equal (x.js:1:1)\n    at Array.forEach (<anonymous>)\n    at ' + user.v8Style,
+      user.v8Style
+    ],
+    ['    at equal (x.js:1:1)\n    at forEach (native:1:11)\n    at ' + user.v8Style, user.v8Style],
+    ['equal@http://x/x.js:1:1\nforEach@[native code]\n' + user.web, user.web]
+  ]) {
+    t.equal(locate(new State(null, {test: 1}), {test: 1, marker: {stack}}), expected, stack);
   }
 });

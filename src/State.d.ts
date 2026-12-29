@@ -60,6 +60,8 @@ export class State {
   parent: State | null | undefined;
   name: string;
   test: number;
+  /** Captured where the test was declared: the location of a failure that has none of its own. */
+  marker: Error | null;
   skip: boolean | undefined;
   todo: boolean | undefined;
   failOnce: boolean | undefined;

@@ -53,6 +53,7 @@ const processArgs = (name, options, testFn) => {
   }
 
   options = {...options};
+  options.marker ??= new Error();
   if (name && typeof name == 'string') {
     options.name = name;
   }
@@ -295,6 +296,7 @@ export const runTests = async tests => {
         time: tester.timer.now()
       });
       ownSignal = reporter.state.signal;
+      reporter.state.marker = options.marker;
       if (typeof options.beforeAll == 'function') reporter.state.beforeAll.push(options.beforeAll);
       if (typeof options.before == 'function') reporter.state.beforeAll.push(options.before);
       if (typeof options.afterAll == 'function') reporter.state.afterAll.push(options.afterAll);
