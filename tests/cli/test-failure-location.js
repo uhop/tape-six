@@ -15,7 +15,8 @@ const getLocations = stdout => {
   for (const line of stdout.split(/\r?\n/)) {
     if (line.startsWith('# start: ')) name = line.slice(9);
     if (line.startsWith('not ok ')) locations[name] = '';
-    if (line.startsWith('  at: ')) locations[name] = line.slice(6);
+    // Bun on Windows spells its frames with backslashes
+    if (line.startsWith('  at: ')) locations[name] = line.slice(6).replace(/\\/g, '/');
   }
   return locations;
 };
