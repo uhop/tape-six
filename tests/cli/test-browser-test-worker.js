@@ -85,7 +85,7 @@ test('a task runs to completion through the fake driver', async t => {
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
 
-  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_driverReport);
   const page = driver.pages[0];
 
   t.equal(driver.launched.name, 'fake', 'adapter launched the requested engine');
@@ -96,8 +96,8 @@ test('a task runs to completion through the fake driver', async t => {
   t.equal(iframeArg.domId, 'test-iframe-1');
   t.matchString(iframeArg.srcdoc, /window\.__tape6_id = "1";/);
 
-  page.exposed.__tape6_reporter('1', {type: 'test', test: 0, name: 'suite'});
-  page.exposed.__tape6_reporter('1', {type: 'end', test: 0});
+  page.exposed.__tape6_driverReport('1', {type: 'test', test: 0, name: 'suite'});
+  page.exposed.__tape6_driverReport('1', {type: 'end', test: 0});
   await done;
 
   t.equal(driver.closedContexts, 1, 'the task context was closed');
@@ -108,6 +108,17 @@ test('a task runs to completion through the fake driver', async t => {
 
   await worker.cleanup();
   t.ok(driver.browserClosed, 'cleanup closes the browser');
+});
+
+test('a frame inside the test cannot report as the test', async t => {
+  const driver = makeFakeDriver(),
+    worker = new FakeWorker(makeReporter(), 1, {...OPTIONS}, driver);
+  worker.execute(['tests/test-a.js']);
+  await waitFor(() => driver.pages[0]?.exposed.__tape6_driverError);
+  // a driver puts what it exposes into every frame, and index.js looks for these two names
+  const names = Object.keys(driver.pages[0].exposed);
+  t.notOk(names.includes('__tape6_reporter') || names.includes('__tape6_error'), names.join(', '));
+  await worker.cleanup();
 });
 
 test('cleanup closes the browser once when two calls overlap', async t => {
@@ -173,7 +184,7 @@ test('a page error before the first report fails the file', {timeout: 5000}, asy
 
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
-  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_driverReport);
   const page = driver.pages[0];
   page.emit('pageerror', new SyntaxError('no such export'));
   page.emit('pageerror', new Error('a second error'));
@@ -196,11 +207,11 @@ test('what a page reports after it failed to load is dropped', {timeout: 5000}, 
 
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
-  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_driverReport);
   const page = driver.pages[0];
   page.context.close = async () => {
-    page.exposed.__tape6_reporter('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
-    page.exposed.__tape6_reporter('1', {type: 'test', test: 1, name: 'registered'});
+    page.exposed.__tape6_driverReport('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
+    page.exposed.__tape6_driverReport('1', {type: 'test', test: 1, name: 'registered'});
     page.emit('close');
   };
   page.emit('pageerror', new Error('thrown after registering a test'));
@@ -221,7 +232,7 @@ test('a page error with no error in it still fails the file', {timeout: 5000}, a
 
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
-  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_driverReport);
   driver.pages[0].emit('pageerror', null);
   await done;
 
@@ -239,12 +250,12 @@ test('a page error after the first report fails nothing by itself', async t => {
 
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
-  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_driverReport);
   const page = driver.pages[0];
-  page.exposed.__tape6_reporter('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
+  page.exposed.__tape6_driverReport('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
   page.emit('pageerror', new Error('stray'));
   t.equal(driver.closedContexts, 0, 'the page stays open');
-  page.exposed.__tape6_reporter('1', {type: 'end', test: 0});
+  page.exposed.__tape6_driverReport('1', {type: 'end', test: 0});
   await done;
 
   t.notOk(
@@ -265,8 +276,8 @@ test('a script that cannot be fetched fails its file by name', async t => {
 
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
-  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_error);
-  driver.pages[0].exposed.__tape6_error('1', 'Script load error');
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_driverError);
+  driver.pages[0].exposed.__tape6_driverError('1', 'Script load error');
   await done;
 
   t.ok(
@@ -324,7 +335,7 @@ test('a page torn down by a stop owes no failure', async t => {
 
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
-  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_driverReport);
   worker.report('1', {type: 'bail-out', test: 0});
   driver.pages[0].emit('pageerror', new Error('torn down'));
   await done;
@@ -343,7 +354,7 @@ test('cooperative drain escalates to a context force-kill', async t => {
 
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
-  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_driverReport);
   const page = driver.pages[0];
   page.log.length = 0;
 
@@ -379,8 +390,8 @@ test('a force-killed page opens and closes no more scopes', {timeout: 5000}, asy
 
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
-  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
-  const report = driver.pages[0].exposed.__tape6_reporter;
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_driverReport);
+  const report = driver.pages[0].exposed.__tape6_driverReport;
   report('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
   report('1', {type: 'test', test: 1, name: 'hung'});
   worker.destroyTask('1', 'failOnce');
@@ -400,8 +411,8 @@ test('a page that has ended opens no more scopes', {timeout: 5000}, async t => {
 
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
-  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
-  const report = driver.pages[0].exposed.__tape6_reporter;
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_driverReport);
+  const report = driver.pages[0].exposed.__tape6_driverReport;
   report('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
   report('1', {type: 'end', test: 0});
   report('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
@@ -418,8 +429,8 @@ test('a deadline kill reports a failure of its own', async t => {
 
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
-  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
-  driver.pages[0].exposed.__tape6_reporter('1', {type: 'test', test: 0, name: 'FILE: /a.js'});
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_driverReport);
+  driver.pages[0].exposed.__tape6_driverReport('1', {type: 'test', test: 0, name: 'FILE: /a.js'});
   await done;
 
   t.equal(
@@ -443,13 +454,13 @@ test('a deadline that drains reports a failure too', async t => {
 
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
-  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_driverReport);
   const page = driver.pages[0];
-  page.exposed.__tape6_reporter('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
+  page.exposed.__tape6_driverReport('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
   await waitFor(() =>
     page.log.some(([kind, arg]) => kind === 'evaluate' && arg?.message?.reason === 'timeout')
   );
-  page.exposed.__tape6_reporter('1', {type: 'end', test: 0});
+  page.exposed.__tape6_driverReport('1', {type: 'end', test: 0});
   await done;
 
   t.equal(
@@ -493,7 +504,7 @@ test('a slow browser launch does not count against the start limit', async t => 
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
   await waitFor(() => driver.pages[0]?.log.some(([, arg]) => arg?.srcdoc));
-  const report = driver.pages[0].exposed.__tape6_reporter;
+  const report = driver.pages[0].exposed.__tape6_driverReport;
   report('1', {type: 'test', test: 0, name: 'FILE: /tests/test-a.js'});
   report('1', {type: 'end', test: 0});
   await done;
@@ -509,12 +520,12 @@ test('an https server URL asks the adapter for insecure contexts', async t => {
 
   const done = new Promise(resolve => (worker.done = resolve));
   worker.execute(['tests/test-a.js']);
-  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_reporter);
+  await waitFor(() => driver.pages.length && driver.pages[0].exposed.__tape6_driverReport);
 
   t.ok(driver.launched.insecure, 'launch sees insecure');
   t.ok(driver.contextInsecure, 'context sees insecure');
 
-  driver.pages[0].exposed.__tape6_reporter('1', {type: 'end', test: 0});
+  driver.pages[0].exposed.__tape6_driverReport('1', {type: 'end', test: 0});
   await done;
   await worker.cleanup();
 });

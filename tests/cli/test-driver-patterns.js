@@ -1,4 +1,5 @@
 import test from '../../index.js';
+import {withServer} from '../../src/server.js';
 import {withTestServer} from '../../src/test-server.js';
 
 import {root} from './helpers/run-suite.js';
@@ -25,3 +26,22 @@ test('the browser driver fails on patterns that match nothing', {timeout: 30000}
     );
   })
 );
+
+test('the browser driver says when the server stops answering', {timeout: 60000}, async t => {
+  for (const path of ['/--tests', '/--importmap']) {
+    // the first `/--tests` finds the server; a runtime can repeat a request that broke off
+    let isFound = false;
+    const handler = (req, res) => {
+      if (req.url === path && (isFound || path !== '/--tests')) return res.socket.destroy();
+      isFound = true;
+      res.setHeader('content-type', 'application/json');
+      res.end(req.url === '/--tests' ? '["tests/test-a.js"]' : '{}');
+    };
+    await withServer(handler, async base => {
+      const {code, stdout, stderr} = await runDriver('fake-driver.js', base, []);
+      t.equal(code, 1, path + ': exits 1');
+      t.matchString(stderr, new RegExp('Error: no answer from \\S+' + path + ': '));
+      t.notOk(/No test files found|WORKER REACHED/.test(stdout), path + ': and nothing else');
+    });
+  }
+});

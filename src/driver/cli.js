@@ -16,6 +16,7 @@ import {
 } from '../utils/config.js';
 import {getReporter, setReporter} from '../test.js';
 import {selectTimer} from '../utils/timer.js';
+import {closeRun} from '../utils/close-run.js';
 import {createControlFetch, isProtocolMismatch} from '../utils/controlFetch.js';
 
 const getServerUrl = () => {
@@ -256,16 +257,26 @@ const drive = async ({packageUrl, commandName, description, supportedBrowsers, T
     process.exit(1);
   });
 
-  let files = [],
-    message = null;
-  try {
-    const request = options.files.length
+  // a lost answer is no empty one: `fetch` refuses some ports, and a server can stop
+  const ask = async request => {
+    const url = serverUrl + request;
+    try {
+      const response = await controlFetch(url),
+        isJson = response.ok || response.status === 400;
+      return {isOk: response.ok, answer: isJson ? await response.json() : null};
+    } catch (error) {
+      console.error(`Error: no answer from ${url}: ${error.cause?.message || error.message}`);
+      process.exit(1);
+    }
+  };
+
+  const {isOk, answer} = await ask(
+      options.files.length
         ? '/--patterns?' + options.files.map(p => 'q=' + encodeURIComponent(p)).join('&')
-        : '/--tests',
-      response = await controlFetch(serverUrl + request);
-    if (response.ok) files = await response.json();
-    else if (response.status === 400) message = (await response.json()).error?.message;
-  } catch {}
+        : '/--tests'
+    ),
+    files = isOk ? answer : [],
+    message = answer?.error?.message;
 
   if (!files.length) {
     console.log(
@@ -280,11 +291,8 @@ const drive = async ({packageUrl, commandName, description, supportedBrowsers, T
     process.exit(1);
   }
 
-  let importmap = null;
-  try {
-    const response = await controlFetch(serverUrl + '/--importmap');
-    if (response.ok) importmap = await response.json();
-  } catch {}
+  const importmapAnswer = await ask('/--importmap'),
+    importmap = importmapAnswer.isOk ? importmapAnswer.answer : null;
 
   const failedBrowsers = [];
   for (let i = 0; i < browsers.length; ++i) {
@@ -312,15 +320,7 @@ const drive = async ({packageUrl, commandName, description, supportedBrowsers, T
       worker.execute(files);
     });
 
-    // stopRequested is only ever raised by a failure or a bail-out: reporting a
-    // green run here would mean the failing event never reached the reporter
-    const hasFailed = worker.stopRequested || reporter.state?.failed > 0;
-
-    reporter.report({
-      type: 'end',
-      test: 0,
-      fail: hasFailed
-    });
+    const hasFailed = closeRun(reporter, worker.stopRequested);
 
     await worker.cleanup();
 

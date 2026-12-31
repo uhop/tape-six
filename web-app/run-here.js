@@ -1,5 +1,6 @@
 import {selectTimer} from '../src/utils/timer.js';
 import {setReporter} from '../src/test.js';
+import {closeRun} from '../src/utils/close-run.js';
 import ProxyReporter from '../src/reporters/ProxyReporter.js';
 import TestWorker from './TestWorker.js';
 
@@ -29,9 +30,5 @@ export const runHere = async (files, {options, parallel, signal, onEvent}) => {
     signal.removeEventListener('abort', stop);
   }
 
-  // stopRequested is only ever raised by a failure, a bail-out, or the signal: reporting a
-  // green run here would mean the failing event never reached the reporter
-  const hasFailed = signal.aborted || worker.stopRequested || reporter.state?.failed > 0;
-  reporter.report({type: 'end', test: 0, name: '', fail: hasFailed});
-  return hasFailed;
+  return closeRun(reporter, signal.aborted || worker.stopRequested);
 };

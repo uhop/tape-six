@@ -91,8 +91,8 @@ export class TestWorker extends EventServer {
   // Each task runs in its own BrowserContext + Page (full origin/storage
   // isolation), so the Node-side driver can force-kill a hung test by closing
   // the context — the backstop in-page JS can't provide for itself. The test
-  // still runs in an iframe inside that page, so the proven srcdoc / importmap
-  // injection and the window.parent.__tape6_reporter data plane are unchanged.
+  // still runs in an iframe inside that page, as in the web UI, and reports to
+  // window.parent.__tape6_reporter.
   //
   // Completion is driven by the page 'close' event, never directly from a
   // reported event: a normal end, a cooperative drain, and a force-kill all end
@@ -139,7 +139,7 @@ export class TestWorker extends EventServer {
     });
 
     try {
-      await page.exposeFunction('__tape6_reporter', (taskId, event) => {
+      await page.exposeFunction('__tape6_driverReport', (taskId, event) => {
         // a page that threw after registering tests still runs them while it closes
         if (hasFailed) return;
         hasReported = true;
@@ -153,7 +153,7 @@ export class TestWorker extends EventServer {
         }
       });
 
-      await page.exposeFunction('__tape6_error', (taskId, error) => {
+      await page.exposeFunction('__tape6_driverError', (taskId, error) => {
         if (error) failToLoad(error);
         this.destroyTask(taskId, 'done');
       });
@@ -162,6 +162,11 @@ export class TestWorker extends EventServer {
       await page.goto(this.options.serverUrl + '/--tests', {waitUntil: 'load'});
       await page.evaluate(() => {
         document.documentElement.innerHTML = '<head></head><body></body>';
+        // a driver exposes its functions in every frame. These two are in this window alone, so
+        // only its own frame, the test's, finds them: a deeper one must not report as the test
+        const page = /** @type {*} */ (window);
+        page.__tape6_reporter = (id, event) => page.__tape6_driverReport(id, event);
+        page.__tape6_error = (id, error) => page.__tape6_driverError(id, error);
       });
 
       // forward console messages only after the page is set up

@@ -17,6 +17,7 @@ import {
 
 import {getReporter, setReporter} from '../src/test.js';
 import {selectTimer} from '../src/utils/timer.js';
+import {closeRun} from '../src/utils/close-run.js';
 import {reportFilter} from '../src/utils/name-filter.js';
 
 import TestWorker from '../src/runners/proc/TestWorker.js';
@@ -111,15 +112,7 @@ const main = async () => {
 
   reportFilter(reporter, currentOptions.filter, reporter.state, worker.stopRequested);
 
-  // stopRequested is only ever raised by a failure or a bail-out: reporting a
-  // green run here would mean the failing event never reached the reporter
-  const hasFailed = worker.stopRequested || reporter.state?.failed > 0;
-
-  reporter.report({
-    type: 'end',
-    test: 0,
-    fail: hasFailed
-  });
+  const hasFailed = closeRun(reporter, worker.stopRequested);
 
   await new Promise(r => process.stdout.write('', r));
   process.exitCode = hasFailed ? 1 : 0;

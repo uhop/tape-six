@@ -83,6 +83,7 @@ src/                  # Source code
 │   ├── yamlFormatter.js   # YAML formatting for TAP diagnostics
 │   ├── box.js        # Box drawing for TTY reporter
 │   ├── sanitize.js   # String sanitization utilities
+│   ├── close-run.js  # Reports the end of a run, and decides whether it failed
 │   ├── EventServer.js     # Event-based communication for workers
 │   └── EventServer.d.ts   # Type declarations for EventServer.js
 └── deep6/            # Vendored deep equality library (copied at build time, gitignored)
@@ -260,9 +261,11 @@ lives in core; a provider keeps only a four-member driver adapter (`supportedBro
 globals, the `tape6-terminate` message shape), `src/driver/TestWorker.js` (extends `EventServer`;
 the per-task BrowserContext + Page lifecycle driven by the page `close` event, iframe injection,
 cooperative drain + `graceTimeout` force-kill), and `src/driver/cli.js` (`runDriverCli` — the whole
-driver-bin flow; it self-launches this package's own `bin/tape6-server.js` for `--start-server`).
-Core tests the kit with a fake driver (`tests/cli/`); real browsers are exercised by the providers'
-own suites.
+driver-bin flow; it self-launches this package's own `bin/tape6-server.js` for `--start-server`). A
+driver puts what it exposes into every frame, so the kit exposes its functions under names of its
+own and defines `__tape6_reporter` and `__tape6_error` in the page's top window alone: the test's
+frame finds them in its parent, as in the web UI, and a frame inside the test doesn't. Core tests
+the kit with a fake driver (`tests/cli/`); real browsers are exercised by the providers' own suites.
 
 ### Worker control channel
 
@@ -296,6 +299,10 @@ terminated sibling's early-delivered `stopTest` cannot skip-poison the hub chain
 still-buffered failure as skipped. The in-tree proc runner (`src/runners/proc/`) implements it over
 the child's stdin, and each `tape-six-*` provider implements the same contract for its own
 transport.
+
+Every runner, the drivers, and the web UI end a run with `closeRun` (`src/utils/close-run.js`). It
+fails a run whose own scope is not the only open one, since a file that broke the order can hide a
+failure.
 
 How each transport asks a worker to stop, and what it does when the grace period runs out:
 
