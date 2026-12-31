@@ -29,7 +29,9 @@ const marks = {'✓': 'passed', '✗': 'failed', '■ STOPPED': 'stopped'};
 const readTerminal = stdout => {
   const result = {};
   for (const line of stdout.split(/\r?\n/)) {
-    const [, mark, name] = /^ *(✓|✗|■ STOPPED) (.+?)(?:  .*)? - \d\S*$/.exec(line) || [];
+    const [, mark, text = ''] = /^ *(✓|✗|■ STOPPED) (.+?)(?:  .*)? - \d\S*$/.exec(line) || [],
+      // a file's name has the system's separators
+      name = text.replaceAll('\\', '/');
     if (name in expected) result[name] = marks[mark];
   }
   return result;
