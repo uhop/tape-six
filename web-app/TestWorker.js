@@ -52,16 +52,20 @@ export class TestWorker extends EventServer {
       this.#removeIframe(id);
       return;
     }
-    // in-page JS can't force-kill a hung iframe script — iframe removal after
-    // graceTimeout is a best-effort backstop; a real kill needs a driver
-    // (puppeteer / playwright). See ARCHITECTURE.md § Worker control channel.
+    // a script that never yields blocks this page too: only a driver can stop it.
+    // See ARCHITECTURE.md § Worker control channel.
     if (this.graceTimers[id]) return;
     const iframe = document.getElementById(iframeId(id));
     if (!iframe) return;
     try {
       iframe.contentWindow?.postMessage(terminateMessage(reason), '*');
     } catch {}
-    this.graceTimers[id] = setTimeout(() => this.#removeIframe(id), this.graceTimeout);
+    this.graceTimers[id] = setTimeout(() => this.#forceKill(id), this.graceTimeout);
+  }
+  // a removed frame reports nothing more, its file's end included
+  #forceKill(id) {
+    this.report(id, {type: 'terminated', test: 0});
+    this.close(id);
   }
   #removeIframe(id) {
     this.loading.delete(id);

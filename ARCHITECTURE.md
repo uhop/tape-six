@@ -267,13 +267,13 @@ transport.
 
 How each transport asks a worker to stop, and what it does when the grace period runs out:
 
-| Worker                               | Request                                   | After the grace period                                             |
-| ------------------------------------ | ----------------------------------------- | ------------------------------------------------------------------ |
-| `tape6`: a worker thread             | A message                                 | Calls `worker.terminate()`                                         |
-| `tape6-seq`: the same process        | `Reporter.terminate()`                    | Nothing: the test shares the runner's process                      |
-| `tape6-proc`: a subprocess           | A line on the child's stdin, then its end | Sends `SIGTERM`, then `SIGKILL` after another grace period         |
-| A page under Puppeteer or Playwright | A `tape6-terminate` message               | The driver closes the page's context                               |
-| A page of the web UI                 | A `tape6-terminate` message               | Removes the frame. No script in a page can stop another that hangs |
+| Worker                               | Request                                   | After the grace period                                                                |
+| ------------------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------- |
+| `tape6`: a worker thread             | A message                                 | Calls `worker.terminate()`                                                            |
+| `tape6-seq`: the same process        | `Reporter.terminate()`                    | Nothing: the test shares the runner's process                                         |
+| `tape6-proc`: a subprocess           | A line on the child's stdin, then its end | Sends `SIGTERM`, then `SIGKILL` after another grace period                            |
+| A page under Puppeteer or Playwright | A `tape6-terminate` message               | The driver closes the page's context                                                  |
+| A page of the web UI                 | A `tape6-terminate` message               | Removes the frame and closes its file. A script that never yields blocks the page too |
 
 A `tape6-proc` child stays alive after its last event until its stdin closes, so the runner has read
 the whole report before the child exits. When the runner dies, the closed stdin asks the child to

@@ -1,7 +1,7 @@
 const newCounts = () => ({tests: 0, asserts: 0, failed: 0, skipped: 0, todo: 0});
 
 const fields = ['type', 'name', 'test', 'fail', 'skip', 'todo'],
-  failureFields = [...fields, 'operator', 'expected', 'actual', 'at'];
+  failureFields = [...fields, 'operator', 'expected', 'actual', 'error', 'at'];
 
 // a kept marker would keep its test's whole frame in memory
 const toRecord = event => {
@@ -28,7 +28,7 @@ export class Results {
     this.isRunning = false;
     this.isBailedOut = false; // it fails no assertion, so the counts don't show it
     this.file = null; // the open one
-    this.depth = 0; // of its open tests
+    this.scopes = []; // its open tests, itself first
   }
   report(event) {
     switch (event.type) {
@@ -45,8 +45,12 @@ export class Results {
           this.isRunning = false;
           this.view.update(this);
         } else {
-          this.#close(event);
+          this.#close(event, 'passed');
         }
+        break;
+      case 'terminated':
+        // a killed file sends no ends
+        while (this.scopes.length) this.#close({type: 'end'}, 'stopped');
         break;
       case 'comment':
         this.#add(toRecord(event));
@@ -54,12 +58,17 @@ export class Results {
       case 'bail-out':
         this.#add(toRecord(event));
         this.isBailedOut = true;
+        this.#fail();
         this.view.update(this);
         break;
       case 'assert':
+      case 'assertion-error':
         this.#add(toRecord(event));
         this.#count('asserts');
-        if (event.fail && !event.skip && !event.todo) this.#count('failed');
+        if (event.fail && !event.skip && !event.todo) {
+          this.#count('failed');
+          this.#fail();
+        }
         if (event.skip) this.#count('skipped');
         if (event.todo) this.#count('todo');
         this.view.update(this);
@@ -67,21 +76,25 @@ export class Results {
     }
   }
   #open(event) {
-    if (!this.depth++) {
+    if (!this.scopes.length) {
       const name = event.name.replace(/^FILE: \//, '');
       this.file = {name, state: 'running', counts: newCounts(), time: null, events: []};
       this.files.set(name, this.file);
     }
+    this.scopes.push({hasFailed: false});
     this.#add(toRecord(event));
     this.#count('tests');
   }
-  #close(event) {
-    const state = event.fail ? 'failed' : 'passed';
+  #close(event, state) {
+    if (this.scopes.pop().hasFailed || event.fail) state = 'failed';
     this.#add({...toRecord(event), state});
-    if (--this.depth) return;
+    if (this.scopes.length) return;
     this.file.state = state;
-    this.file.time = event.diffTime;
+    this.file.time = event.diffTime ?? null;
     this.file = null;
+  }
+  #fail() {
+    for (const scope of this.scopes) scope.hasFailed = true;
   }
   #add(record) {
     (this.file || this).events.push(record);

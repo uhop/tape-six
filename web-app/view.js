@@ -54,8 +54,9 @@ const assertNode = event => {
   if (!event.fail) return node;
 
   const actual = event.actual && JSON.parse(event.actual),
-    isError = actual?.type === 'Error' && typeof actual.stack == 'string',
-    stack = isError ? actual.stack : event.stack;
+    error = event.error ? JSON.parse(event.error) : actual,
+    isError = error?.type === 'Error' && typeof error.stack == 'string',
+    stack = isError ? error.stack : event.stack;
   if (event.operator) node.append(textRow('operator', event.operator));
   if (event.expected) node.append(valueRow('expected', JSON.parse(event.expected)));
   if (event.actual) node.append(valueRow('actual', actual));
@@ -101,9 +102,12 @@ export class View {
         this.current.append(element('div', 'comment text-comment', event.name));
         break;
       case 'bail-out':
-        this.report.append(element('div', 'bail-out', event.name));
+        this.report.append(
+          element('div', 'bail-out', 'Bail out!' + (event.name ? ' ' + event.name : ''))
+        );
         break;
       case 'assert':
+      case 'assertion-error':
         this.current.append(assertNode(event));
         break;
     }

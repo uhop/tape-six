@@ -128,4 +128,62 @@ test('the record of a run', async t => {
     t.equal(results.isBailedOut, true);
     t.equal(results.counts.asserts, 0);
   });
+
+  await t.test('counts an AssertionError as a failed assertion', t => {
+    const {results, added} = run(
+      file(
+        'tests/a.js',
+        [{type: 'assertion-error', test: 0, name: 'AssertionError: no', fail: true, error: '{}'}],
+        {fail: true}
+      )
+    );
+    t.equal(results.counts.asserts, 1);
+    t.equal(results.counts.failed, 1);
+    t.equal(added[1].error, '{}');
+  });
+
+  await t.test('closes what a killed file left open', t => {
+    const hung = (name, ...events) => [
+      {type: 'test', test: 0, name: 'FILE: /' + name},
+      {type: 'test', test: 1, name: 'done'},
+      {type: 'assert', test: 1, name: 'fine'},
+      {type: 'end', test: 1, name: 'done'},
+      {type: 'test', test: 2, name: 'hangs'},
+      ...events,
+      {type: 'terminated', test: 0}
+    ];
+    const {results, added} = run(
+      whole([
+        ...hung('tests/quiet.js'),
+        ...hung('tests/failed.js', {type: 'assert', test: 2, name: 'wrong', fail: true}),
+        ...hung('tests/bailed.js', {type: 'bail-out', test: 2, name: 'no database'}),
+        ...file('tests/next.js', [])
+      ])
+    );
+    t.deepEqual(
+      [...results.files.values()].map(({name, state}) => [name, state]),
+      [
+        ['tests/quiet.js', 'stopped'],
+        ['tests/failed.js', 'failed'],
+        ['tests/bailed.js', 'failed'],
+        ['tests/next.js', 'passed']
+      ]
+    );
+    t.deepEqual(
+      added.filter(event => event.type === 'end').map(event => event.state),
+      [
+        'passed',
+        'stopped',
+        'stopped',
+        'passed',
+        'failed',
+        'failed',
+        'passed',
+        'failed',
+        'failed',
+        'passed'
+      ]
+    );
+    t.equal(results.isRunning, false);
+  });
 });
