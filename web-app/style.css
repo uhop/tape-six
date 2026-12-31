@@ -579,6 +579,13 @@ thead button {
   padding: 0 0.5em;
   font-size: 0.8rem;
 }
+thead details {
+  font-size: 0.8rem;
+}
+thead details p {
+  margin: 0.25rem 0;
+  white-space: pre-line;
+}
 tbody th {
   position: sticky;
   left: 0;

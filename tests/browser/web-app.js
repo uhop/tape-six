@@ -334,6 +334,7 @@ test('the results of other browsers are compared', {timeout: 30000}, t =>
           method: 'PUT',
           body: JSON.stringify({
             ...{name: 'Made', version, system: 'Up', state: 'failed'},
+            ...{arch: 'x64', host: 'devbox', about: 'Up 7\n16 threads'},
             ...{counts, time: 5, code, events},
             ...body
           })
@@ -352,13 +353,16 @@ test('the results of other browsers are compared', {timeout: 30000}, t =>
       await until(() => column() > 0);
       t.equal(page.querySelector('main').hidden, true);
       t.equal(page.querySelectorAll('tbody tr').length, 1, 'the address narrows the rows');
+      const head = page.querySelectorAll('thead th')[column()];
+      t.matchString(head.textContent, /Up, x64devbox/);
+      t.equal(head.querySelector('details p').textContent, 'Up 7\n16 threads');
       t.equal(cell().textContent, '✗ 2 failures');
       t.equal(cell().className, 'failed');
 
       cell().firstElementChild.click();
       await until(() => page.querySelector('.stored'));
       t.equal(decodeURIComponent(window.location.hash), '#' + slug + '/' + name);
-      t.matchString(text('.stored'), /^Made \d+ on Up, .*2 failures in 3 tests, 5ms/);
+      t.matchString(text('.stored'), /^Made \d+ on Up, devbox, .*2 failures in 3 tests, 5ms/);
       t.equal(text('.stored .comment'), 'what it said');
       press("[name='close']");
       t.equal(page.querySelector('.stored'), null);

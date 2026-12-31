@@ -50,8 +50,8 @@ const passes = 'FILE: /tests/test-passes.js',
 test('the page can learn what to run on the server', async t => {
   await withTestServer(options, async base => {
     const {server} = await (await fetch(base + '/--files')).json();
-    t.equal(server.runtime.toLowerCase(), runtime.name);
-    t.matchString(server.version, /^\d+\.\d+/);
+    t.equal(server.environment.name.toLowerCase(), runtime.name);
+    t.matchString(server.environment.version, /^\d+\.\d+/);
     t.deepEqual(server.files, ['tests/test-fails.js', 'tests/test-passes.js']);
     t.deepEqual(Object.keys(server.groups), ['@tests', '@waiting'], 'no group of the browser');
 

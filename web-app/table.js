@@ -106,7 +106,7 @@ export class Table {
     // another one was picked meanwhile
     if (number !== this.question) return;
     row.cells[1 + this.environments.indexOf(environment)].setAttribute('aria-current', 'true');
-    const {name: browser, version, system, date} = result;
+    const {name: browser, version, system, host, date} = result;
     this.opened = h(
       'tr',
       {class: 'stored'},
@@ -116,7 +116,7 @@ export class Table {
         h(
           'p',
           null,
-          h('b', null, `${browser} ${version} on ${system}`),
+          h('b', null, `${browser} ${version} on ${system}` + (host ? ', ' + host : '')),
           `, ${formatDate(date)}: ${describe(result)}. `,
           h('button', {name: 'close'}, 'Close')
         ),
@@ -128,20 +128,22 @@ export class Table {
   }
 }
 
-const drawHead = ({id, latest: {name, version, system, date}}) =>
+const drawHead = ({id, latest: {name, version, system, arch, host, about, date}}) =>
   h(
     'th',
     {scope: 'col'},
     h('b', null, name),
     ' ' + version,
     h('br'),
-    h('small', null, system),
+    h('small', null, system + (arch ? ', ' + arch : '')),
+    host && [h('br'), h('small', null, host)],
     h('br'),
     h('small', null, formatDate(date)),
+    about && h('details', null, h('summary', null, 'Computer'), h('p', null, about)),
     ' ',
     h(
       'button',
-      {name: 'forget', value: id, title: `Forget the results of ${name} on ${system}`},
+      {name: 'forget', value: id, title: `Forget the results of ${name} on ${host || system}`},
       'Forget'
     )
   );

@@ -679,14 +679,15 @@ When multiple `--flags` are given, the last one wins. To see which files are bei
 
 ### Other CLI options
 
-| Option            | Effect                                                                |
-| ----------------- | --------------------------------------------------------------------- |
-| `--par N`         | Limit `tape6` to `N` parallel workers (default: number of CPU cores). |
-| `--filter TEXT`   | Run only the tests whose names contain `TEXT`.                        |
-| `--info`          | Print the resolved test config (file lists, env, importmap) and exit. |
-| `--self`          | Print the path to the runner's own entry script (used in scripts).    |
-| `--help`, `-h`    | Show usage.                                                           |
-| `--version`, `-v` | Show version.                                                         |
+| Option                | Effect                                                                |
+| --------------------- | --------------------------------------------------------------------- |
+| `--par N`             | Limit `tape6` to `N` parallel workers (default: number of CPU cores). |
+| `--filter TEXT`       | Run only the tests whose names contain `TEXT`.                        |
+| `--report-to ADDRESS` | Send each file's result to a `tape6-server`, such as `devbox:3000`.   |
+| `--info`              | Print the resolved test config (file lists, env, importmap) and exit. |
+| `--self`              | Print the path to the runner's own entry script (used in scripts).    |
+| `--help`, `-h`        | Show usage.                                                           |
+| `--version`, `-v`     | Show version.                                                         |
 
 Options that take a value accept both space-separated (`--par 4`) and `=`-separated (`--par=4`)
 forms.

@@ -50,6 +50,7 @@ src/                  # Source code
 │   ├── TapReporter.js    # TAP protocol output (default fallback)
 │   ├── TTYReporter.js    # Colored terminal output (default for Node/Bun/Deno)
 │   ├── JSONLReporter.js  # JSON Lines output (for machine consumption)
+│   ├── TeeReporter.js    # Passes everything on, and lets another reporter hear it
 │   ├── ProxyReporter.js  # Forwards events to a parent window (browser iframes)
 │   └── MinReporter.js    # Minimal reporter
 ├── runners/          # Runtime-specific test worker implementations
@@ -79,6 +80,8 @@ src/                  # Source code
 │   ├── timer.js      # Cross-runtime high-resolution timer
 │   ├── timer.d.ts    # Type declarations for timer.js
 │   ├── defer.js      # Cross-runtime microtask/macrotask defer
+│   ├── environment.js     # This runtime and its computer
+│   ├── report-to.js  # `--report-to`: sends each file's result to a tape6-server
 │   ├── formatters.js # Value formatting for reporter output
 │   ├── yamlFormatter.js   # YAML formatting for TAP diagnostics
 │   ├── box.js        # Box drawing for TTY reporter
@@ -205,6 +208,11 @@ With `--filter` or `TAPE6_FILTER`, `index.js` picks the tests of each file by na
 `end` event carries `matched` and `registered`. `State` adds them up, so the runner can report how
 partial the run was, and fail it when nothing matched.
 
+With `--report-to`, `src/utils/report-to.js` checks the server first: the project's name must be the
+same, and another hash only marks the results. A `TeeReporter` then hands every event to the page's
+own record of results (`src/utils/results.js`) beside the reporter, and each file's result is sent
+as the page sends it.
+
 `tape6-seq` runs tests sequentially in the same process (no workers).
 
 `tape6-proc` spawns one child process per test file with `node:child_process` (on Bun and Deno too),
@@ -234,7 +242,8 @@ page's disconnect stops the run (`SIGTERM`, then `SIGKILL` after the grace perio
 for a name that isn't the server's own gets a 403 before any routing (`guard.js`).
 
 The page stores what each file reported once the file ends, wherever it ran:
-`PUT /--results/ENVIRONMENT/FILE`, with an environment such as `firefox-linux`. A result carries the
+`PUT /--results/ENVIRONMENT/FILE`, with an environment such as `firefox-linux`, or
+`node-26-linux-x64-devbox` for a runtime (`src/utils/environment.js`). A result carries the
 project's hash (`/--code`), taken before the run loads its first file, so an edit during a run can
 make a result look old and never makes an old one look current. `createTestServer` keeps nothing
 unless `results` is `true`, and a page in a frame stores nothing.

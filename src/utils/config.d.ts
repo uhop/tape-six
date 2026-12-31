@@ -20,6 +20,9 @@ export class FileListError extends Error {
   constructor(problems: Iterable<[entry: string, note: string]>);
 }
 
+/** The `name` of the project's `package.json`, or else its folder's. */
+export const getProjectName: (rootFolder: string) => Promise<string>;
+
 /**
  * Resolve a list of files, folders, glob patterns, and `@name` groups to files under
  * `rootFolder`, as paths relative to it. A `!`-prefixed entry excludes files accumulated so

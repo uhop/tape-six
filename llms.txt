@@ -236,6 +236,7 @@ npx tape6 tests/test-a.js '@dom'   # run a file and a named group of the config
 npx tape6 '!@dom'          # run the configured tests without a group
 npx tape6 --filter 'last line'     # run the tests whose names contain the text
 TAPE6_FILTER='last line' node test-file.js   # the same for one file
+npx tape6 --report-to devbox:3000  # send the results to a running tape6-server
 npx tape6-seq              # run sequentially (no worker threads)
 npx tape6-proc --flags FO  # run each file in its own subprocess
 npx tape6-server --trace   # start browser test server

@@ -1,3 +1,5 @@
+import {formatSlug} from '../src/utils/formatters.js';
+
 // the first that fits: most browsers also name those they descend from
 const browsers = [
   ['Edge', /\bEdg(?:e|A|iOS)?\/(\d+)/],
@@ -25,18 +27,12 @@ export const describeBrowser = ({userAgent, maxTouchPoints}) => {
       .map(([name, re]) => [name, re.exec(userAgent)?.[1]])
       .find(([, version]) => version) || ['Browser'],
     [system] = systems.find(([, re]) => re.test(userAgent)) || ['unknown'];
-  return {
+  const environment = {
     // Safari is Apple's: elsewhere its version belongs to another browser on WebKit
     name: browser === 'Safari' && system === 'Linux' ? 'WebKit' : browser,
     version,
     // an iPad asks for desktop pages as a Mac, and no Mac has a touch screen
     system: system === 'macOS' && maxTouchPoints > 1 ? 'iPadOS' : system
   };
+  return {id: formatSlug(environment.name, environment.system), ...environment};
 };
-
-/** The name of an environment in an address: `firefox-linux`. */
-export const getSlug = ({name, system}) =>
-  (name + '-' + system)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');

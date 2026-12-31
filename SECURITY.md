@@ -41,9 +41,13 @@ Two components listen on a socket, both on the developer's own machine:
 - **The test helpers** `startServer` and `withServer` listen on `127.0.0.1` for the length of a test
   and hand each request to the handler the test supplies.
 
-**The test server is not hardened. Run it on `localhost` only, never on a network other people can
-reach.** It authenticates nobody, serves your project folder to whoever connects, and lets them run
-the project's tests.
+**The test server is not hardened. Run it on `localhost`, or on a network where you trust everyone,
+and never open it to the internet.** It authenticates nobody, serves your project folder to whoever
+connects, and lets them run the project's tests and add results to its table.
+
+**The command-line runners connect to a server only when you name it with `--report-to`.** They send
+it the results of your tests, with what the tests printed, the name of your computer, its processor,
+and its memory size, over plain HTTP unless the address starts with `https://`.
 
 **Test files, configuration, and flags are trusted.** They are code and settings a developer writes,
 run on a developer's machine or in CI.

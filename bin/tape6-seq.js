@@ -25,6 +25,7 @@ import {
 import {selectTimer} from '../src/utils/timer.js';
 import {closeRun} from '../src/utils/close-run.js';
 import {reportFilter} from '../src/utils/name-filter.js';
+import {openReport} from '../src/utils/report-to.js';
 import {isStopTest} from '../src/State.js';
 
 import TestWorker from '../src/runners/seq/TestWorker.js';
@@ -57,6 +58,7 @@ const showHelp = () => {
       ['--flags, -f <flags>', 'Set reporter flags (env: TAPE6_FLAGS)'],
       ['--par, -p <n>', 'Set parallelism level (env: TAPE6_PAR)'],
       ['--filter <text>', 'Run the tests whose names hold the text (env: TAPE6_FILTER)'],
+      ['--report-to <address>', 'Send the results to a tape6-server, such as devbox:3000'],
       ['--info', 'Show configuration info and exit'],
       ['--self', 'Print the path to this script and exit'],
       ['--help, -h', 'Show this help message and exit'],
@@ -72,6 +74,7 @@ const main = async () => {
     '--self': {fn: showSelf, isValueRequired: false},
     '--info': {isValueRequired: false},
     '--filter': {isValueRequired: true},
+    '--report-to': {isValueRequired: true},
     '--help': {aliases: ['-h'], fn: showHelp, isValueRequired: false},
     '--version': {aliases: ['-v'], fn: showVersion, isValueRequired: false}
   });
@@ -105,7 +108,8 @@ const main = async () => {
     return;
   }
 
-  const reporter = getReporter(),
+  const report = await openReport(currentOptions, rootFolder),
+    reporter = report.listen(getReporter()),
     worker = new TestWorker(reporter, 1, {...currentOptions.flags, testRunner});
 
   reporter.report({type: 'test', test: 0});
@@ -118,6 +122,7 @@ const main = async () => {
   reportFilter(reporter, currentOptions.filter, reporter.state, worker.stopRequested);
 
   const hasFailed = closeRun(reporter, worker.stopRequested);
+  await report.finish();
 
   await reporter.flush();
   process.exitCode = hasFailed ? 1 : 0;

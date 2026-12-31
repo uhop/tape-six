@@ -34,6 +34,8 @@ const toRecord = event => {
   return record;
 };
 
+const noView = {draw: () => {}, replace: () => {}, add: () => {}, update: () => {}};
+
 const isRunScope = event => !event.name && !event.test;
 
 /**
@@ -43,7 +45,7 @@ const isRunScope = event => !event.name && !event.test;
  * `update(results)` when the totals change; `onFile(file)` is called when a file ends by itself.
  */
 export class Results {
-  constructor(view, onFile = () => {}) {
+  constructor(view = noView, onFile = () => {}) {
     this.view = view;
     this.onFile = onFile;
     this.files = new Map();

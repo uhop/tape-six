@@ -1,15 +1,15 @@
-import {promises as fsp} from 'node:fs';
 import path from 'node:path';
-import process from 'node:process';
 
 import {
   FileListError,
   getConfig,
+  getProjectName,
   listFiles,
   resolvePatterns,
   resolveTests,
   runtime
 } from '../utils/config.js';
+import {describeEnvironment} from '../utils/environment.js';
 
 const toPosix = files =>
   path.sep === path.win32.sep
@@ -30,23 +30,11 @@ const respondWithFiles = async answer => {
   }
 };
 
-const getProjectName = async rootFolder => {
-  try {
-    const {name} = JSON.parse(await fsp.readFile(path.join(rootFolder, 'package.json')));
-    if (name) return name;
-  } catch {
-    // a project needs no package.json
-  }
-  return path.basename(rootFolder);
-};
-
 const describeSide = async (rootFolder, type) => {
   const {files, groups, problem} = await listFiles(rootFolder, type);
   for (const name in groups) groups[name] = toPosix(groups[name]);
   return {files: toPosix(files), groups, problem};
 };
-
-const systems = {darwin: 'macOS', linux: 'Linux', win32: 'Windows'};
 
 // `server` is there when the page can run tests on it
 const describeProject = async (rootFolder, {canRun, canStore}) => ({
@@ -55,9 +43,7 @@ const describeProject = async (rootFolder, {canRun, canStore}) => ({
   browser: await describeSide(rootFolder, 'browser'),
   server: canRun
     ? {
-        runtime: runtime.name[0].toUpperCase() + runtime.name.slice(1),
-        version: process.versions[runtime.name],
-        system: systems[process.platform] || process.platform,
+        environment: describeEnvironment(),
         ...(await describeSide(rootFolder, runtime.name))
       }
     : undefined

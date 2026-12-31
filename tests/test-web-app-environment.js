@@ -1,5 +1,5 @@
 import test from '../index.js';
-import {describeBrowser, getSlug} from '../web-app/environment.js';
+import {describeBrowser} from '../web-app/environment.js';
 
 const webkit = 'AppleWebKit/605.1.15 (KHTML, like Gecko)',
   blink = 'AppleWebKit/537.36 (KHTML, like Gecko)',
@@ -37,6 +37,13 @@ test('a browser and its system', t => {
 });
 
 test('the name of an environment in an address', t => {
-  t.equal(getSlug({name: 'Firefox', system: 'Linux'}), 'firefox-linux');
-  t.equal(getSlug({name: 'Samsung Internet', system: 'Android'}), 'samsung-internet-android');
+  const getId = userAgent => describeBrowser({userAgent, maxTouchPoints: 0}).id;
+  t.equal(
+    getId('Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0'),
+    'firefox-linux'
+  );
+  t.equal(
+    getId(`${android} ${blink} SamsungBrowser/28.0 Chrome/130.0.0.0 Mobile Safari/537.36`),
+    'samsung-internet-android'
+  );
 });

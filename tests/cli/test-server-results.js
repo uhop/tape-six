@@ -63,8 +63,9 @@ test('the latest result of a file is kept', t =>
       (await send('PUT', a, result({state: 'failed', time: null, version: '163'}))).status,
       204
     );
+    const computer = {arch: 'x64', host: 'devbox', about: 'Linux 7\n16 threads'};
     t.equal(
-      (await send('PUT', a.replace('firefox', 'node'), result({name: 'Node'}))).status,
+      (await send('PUT', a.replace('firefox', 'node'), result({name: 'Node', ...computer}))).status,
       204,
       'another environment'
     );
@@ -76,6 +77,7 @@ test('the latest result of a file is kept', t =>
     t.equal(results.length, 3);
     const [{date, ...first}] = of('firefox-linux', 'tests/test-a.js');
     t.ok(Math.abs(Date.parse(date) - Date.now()) < 60000, 'has its date');
+    t.match(of('node-linux', 'tests/test-a.js')[0], computer);
     const {events, ...summary} = result({state: 'failed', time: null, version: '163'});
     t.deepEqual(first, {environment: 'firefox-linux', file: 'tests/test-a.js', ...summary});
     t.deepEqual(await (await send('GET', a)).json(), events);
@@ -100,6 +102,7 @@ test('a wrong request changes nothing', t =>
       result({counts: null}),
       result({time: 'long'}),
       result({name: undefined}),
+      result({host: 5}),
       5
     ];
     for (const body of wrong) t.equal((await send('PUT', a, body)).status, 400);

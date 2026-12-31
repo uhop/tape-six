@@ -5,7 +5,7 @@ import TapReporter from '../src/reporters/TapReporter.js';
 import JSONLReporter from '../src/reporters/JSONLReporter.js';
 import {readAddress, readHash, withFiles, withSide, withSwitch, withView} from './address.js';
 import {h} from './dom.js';
-import {describeBrowser, getSlug} from './environment.js';
+import {describeBrowser} from './environment.js';
 import Results from '../src/utils/results.js';
 import {runHere} from './run-here.js';
 import {runThere} from './run-there.js';
@@ -75,8 +75,10 @@ window.addEventListener('DOMContentLoaded', () => {
     canStore = false,
     stored = []; // of the last run: a promise for each file
 
-  const store = async ({name: file, state, counts, time, events}, {environment, code}) => {
-    const address = '/--results/' + getSlug(environment) + '/' + encodeURIComponent(file),
+  const store = async ({name: file, state, counts, time, events}, side) => {
+    const {id, ...environment} = side.environment,
+      {code} = side,
+      address = '/--results/' + id + '/' + encodeURIComponent(file),
       response = await fetch(address, {
         method: 'PUT',
         headers: {'content-type': 'application/json'},
@@ -358,14 +360,10 @@ window.addEventListener('DOMContentLoaded', () => {
         sides.server.problem = 'No tests were specified for the server!';
         view.side.hidden = false;
         view.side.querySelector('[value="server"] + span').textContent =
-          server.runtime + ' ' + server.version + ' on the server';
+          server.environment.name + ' ' + server.environment.version + ' on the server';
       }
       Object.assign(sides.browser, browser);
       Object.assign(sides.server, server);
-      if (server) {
-        const {runtime: name, version, system} = server;
-        sides.server.environment = {name, version, system};
-      }
     } catch (error) {
       // an address with files of its own runs all the same
       side.problem = error.message;

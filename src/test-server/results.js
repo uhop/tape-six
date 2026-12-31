@@ -12,11 +12,14 @@ const refuse = (status, message) => Response.json({error: {message}}, {status});
 const isText = value => typeof value == 'string';
 
 const texts = ['name', 'version', 'system', 'code'],
+  // of the computer, which a browser can't tell
+  details = ['arch', 'host', 'about'],
   numbers = ['tests', 'asserts', 'failed', 'skipped', 'todo'];
 
 const isResult = value =>
   Boolean(value) &&
   texts.every(name => isText(value[name])) &&
+  details.every(name => value[name] === undefined || isText(value[name])) &&
   ['passed', 'failed'].includes(value.state) &&
   numbers.every(name => Number.isInteger(value.counts?.[name])) &&
   (value.time === null || typeof value.time == 'number') &&
@@ -105,12 +108,15 @@ export const createResults = ({rootFolder}) => {
     }
     if (!isResult(result)) return refuse(400, 'The body is not the result of a test file.');
     if (!(await exists(file))) return refuse(404, 'The project has no file ' + file + '.');
-    const {name, version, system, state, counts, time, code, events} = result,
+    const {name, version, system, arch, host, about, state, counts, time, code, events} = result,
       base = getBase(environment, file),
       date = new Date().toISOString();
     await fsp.mkdir(path.dirname(base), {recursive: true});
     await write(base + '.events.json', events);
-    await write(base + '.json', {file, name, version, system, state, counts, time, date, code});
+    await write(base + '.json', {
+      ...{file, name, version, system, arch, host, about},
+      ...{state, counts, time, date, code}
+    });
     return new Response(null, {status: 204});
   };
 

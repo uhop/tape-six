@@ -88,6 +88,17 @@ const readConfig = async (rootFolder, traceFn) => {
 
 export const getConfig = async (rootFolder, traceFn) => (await readConfig(rootFolder, traceFn)).cfg;
 
+/** The `name` of the project's `package.json`, or else its folder's. */
+export const getProjectName = async rootFolder => {
+  try {
+    const {name} = JSON.parse(await fsp.readFile(path.join(rootFolder, 'package.json')));
+    if (name) return name;
+  } catch {
+    // a project needs no package.json
+  }
+  return path.basename(rootFolder);
+};
+
 // a group is a pattern or a list of them: `importmap` and `server` are none
 const getGroup = (cfg, name) => {
   const list = Object.hasOwn(cfg, name) ? [cfg[name]].flat() : [];

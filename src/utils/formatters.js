@@ -42,3 +42,11 @@ export const formatTime = ms => {
     omit(formatNumber(Math.floor((ms % DAY) / HOUR), 0), 'h')
   );
 };
+
+/** Joins the parts into a name for an address: `node-26-macos-arm64`. */
+export const formatSlug = (...parts) =>
+  parts
+    .join('-')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
