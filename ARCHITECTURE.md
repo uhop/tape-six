@@ -84,6 +84,7 @@ src/                  # Source code
 │   ├── box.js        # Box drawing for TTY reporter
 │   ├── sanitize.js   # String sanitization utilities
 │   ├── close-run.js  # Reports the end of a run, and decides whether it failed
+│   ├── results.js    # The latest result of each file, over any number of runs (no DOM)
 │   ├── EventServer.js     # Event-based communication for workers
 │   └── EventServer.d.ts   # Type declarations for EventServer.js
 └── deep6/            # Vendored deep equality library (copied at build time, gitignored)
@@ -93,7 +94,6 @@ web-app/              # Browser test UI application
 ├── address.js        # What the page's query says, and how a change rewrites it (no DOM)
 ├── run-here.js       # Runs a list of files in this browser
 ├── run-there.js      # Runs a list of files on the server's runtime
-├── results.js        # The latest result of each file, over any number of runs (no DOM)
 ├── environment.js    # The browser and its system, as `navigator` tells them (no DOM)
 ├── table.js          # Draws the stored results: test files by environments
 ├── view.js           # Draws the record: the verdict, the list of files, both layouts
@@ -160,7 +160,7 @@ Hooks are scoped to their registration level:
 | `ProxyReporter` | Browser iframes communicating with parent | Event forwarding        |
 
 In the web UI, each run has a `TestWorker` and a `ProxyReporter` of its own, which hands its events
-to `web-app/results.js`. That record keeps the latest result of each file, and `web-app/view.js`
+to `src/utils/results.js`. That record keeps the latest result of each file, and `web-app/view.js`
 draws the page from it. It copies the fields it keeps, since an event's own objects would hold its
 test's removed frame in memory.
 

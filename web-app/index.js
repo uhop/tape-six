@@ -6,7 +6,7 @@ import JSONLReporter from '../src/reporters/JSONLReporter.js';
 import {readAddress, readHash, withFiles, withSide, withSwitch, withView} from './address.js';
 import {h} from './dom.js';
 import {describeBrowser, getSlug} from './environment.js';
-import Results from './results.js';
+import Results from '../src/utils/results.js';
 import {runHere} from './run-here.js';
 import {runThere} from './run-there.js';
 import Table from './table.js';

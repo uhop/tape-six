@@ -1,5 +1,5 @@
 import test from '../index.js';
-import Results from '../web-app/results.js';
+import Results from '../src/utils/results.js';
 
 const run = (events, expected) => {
   const added = [],
