@@ -297,7 +297,10 @@ test('files run on the server, on demand', {timeout: 30000}, t =>
 test('the results of other browsers are compared', {timeout: 30000}, t =>
   keepSettings(async () => {
     const name = 'tests/test-sample.js',
-      environment = '/--results/made-up',
+      // its own column, or two runs of this test in one checkout meet
+      version = String(Math.random()).slice(2, 10),
+      slug = 'made-up-' + version,
+      environment = '/--results/' + slug,
       list = async () => (await (await fetch('/--results')).json()).results,
       put = async body => {
         const {code} = await (await fetch('/--code')).json(),
@@ -310,7 +313,7 @@ test('the results of other browsers are compared', {timeout: 30000}, t =>
         return fetch(environment + '/' + encodeURIComponent(name), {
           method: 'PUT',
           body: JSON.stringify({
-            ...{name: 'Made', version: '7', system: 'Up', state: 'failed'},
+            ...{name: 'Made', version, system: 'Up', state: 'failed'},
             ...{counts, time: 5, code, events},
             ...body
           })
@@ -323,7 +326,7 @@ test('the results of other browsers are compared', {timeout: 30000}, t =>
         }),
         column = () =>
           [...page.querySelectorAll('thead th')].findIndex(node =>
-            node.textContent.startsWith('Made 7Up')
+            node.textContent.startsWith('Made ' + version)
           ),
         cell = () => page.querySelector('tbody tr').cells[column()];
       await until(() => column() > 0);
@@ -334,8 +337,8 @@ test('the results of other browsers are compared', {timeout: 30000}, t =>
 
       cell().firstElementChild.click();
       await until(() => page.querySelector('.stored'));
-      t.equal(decodeURIComponent(window.location.hash), '#made-up/' + name);
-      t.matchString(text('.stored'), /^Made 7 on Up, .*2 failures in 3 tests, 5ms/);
+      t.equal(decodeURIComponent(window.location.hash), '#' + slug + '/' + name);
+      t.matchString(text('.stored'), /^Made \d+ on Up, .*2 failures in 3 tests, 5ms/);
       t.equal(text('.stored .comment'), 'what it said');
       press("[name='close']");
       t.equal(page.querySelector('.stored'), null);
@@ -351,13 +354,16 @@ test('the results of other browsers are compared', {timeout: 30000}, t =>
 
       press("nav a[href*='results']");
       await until(() => column() > 0);
-      press("[name='forget'][value='made-up']");
+      press(`[name='forget'][value='${slug}']`);
       await until(() => column() < 0);
-      t.notOk((await list()).some(result => result.environment === 'made-up'));
+      t.notOk((await list()).some(result => result.environment === slug));
 
-      const before = JSON.stringify(await list());
-      t.equal((await openFiles('web-app/prints.js')).verdict, 'success');
-      t.equal(JSON.stringify(await list()), before, 'a page in a frame keeps nothing');
+      const fixture = 'web-app/prints.js';
+      t.equal((await openFiles(fixture)).verdict, 'success');
+      t.notOk(
+        (await list()).some(result => result.file === dir + fixture),
+        'a page in a frame keeps nothing'
+      );
     } finally {
       await fetch(environment, {method: 'DELETE'});
     }

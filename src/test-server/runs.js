@@ -1,5 +1,7 @@
 import {spawn} from 'node:child_process';
 import crypto from 'node:crypto';
+import {existsSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import path from 'node:path';
 import process from 'node:process';
 import {Readable} from 'node:stream';
@@ -17,9 +19,20 @@ import parse from '../runners/proc/parse-prefixed-jsonl.js';
 import wrap from '../runners/proc/wrap-lines.js';
 import {isForeign} from './guard.js';
 
-const runner = fileURLToPath(new URL('../../bin/tape6.js', import.meta.url)),
-  runnerArgs = runtime.name === 'deno' ? ['run', '-A', runner] : [runner],
-  encoder = new TextEncoder();
+const encoder = new TextEncoder();
+
+// tests register with the tape-six that they import, and only its own runner hears of them: the
+// server can be of another copy, such as a global one
+const findRunner = rootFolder => {
+  try {
+    const index = createRequire(path.join(rootFolder, 'package.json')).resolve('tape-six'),
+      runner = path.join(path.dirname(index), 'bin/tape6.js');
+    if (existsSync(runner)) return runner;
+  } catch {
+    // the project has none
+  }
+  return fileURLToPath(new URL('../../bin/tape6.js', import.meta.url));
+};
 
 // the page says how to run, whatever the server's own environment says
 const ownSettings = [
@@ -83,7 +96,8 @@ export const createRuns = ({rootFolder}) => {
     const child = spawn(
         process.execPath,
         [
-          ...runnerArgs,
+          ...(runtime.name === 'deno' ? ['run', '-A'] : []),
+          findRunner(rootFolder),
           '--flags',
           flags,
           ...(par ? ['--par', String(par)] : []),

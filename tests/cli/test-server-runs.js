@@ -1,4 +1,7 @@
+import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import http from 'node:http';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import test from '../../index.js';
@@ -88,6 +91,29 @@ test('a run that ended makes room at once', {timeout}, t =>
     t.deepEqual([...statuses], ['200 end']);
   })
 );
+
+test('a run uses the tape-six of the project', {timeout}, async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'tape6-own-'));
+  try {
+    const own = join(folder, 'node_modules/tape-six');
+    await mkdir(join(own, 'bin'), {recursive: true});
+    await mkdir(join(folder, 'tests'));
+    await writeFile(join(folder, 'package.json'), '{"type": "module"}');
+    await writeFile(join(folder, 'tests/test-a.js'), '');
+    await writeFile(join(own, 'package.json'), '{"type": "module", "exports": "./index.js"}');
+    await writeFile(join(own, 'index.js'), '');
+    await writeFile(join(own, 'bin/tape6.js'), "console.log('the runner of the project');");
+    await withTestServer({rootFolder: folder, runs: true}, async base => {
+      const {events} = await run(base, {});
+      t.deepEqual(events, [{type: 'stdout', name: 'the runner of the project'}]);
+    });
+  } finally {
+    // Windows holds a folder until the last process that worked in it is gone
+    await rm(folder, {recursive: true, force: true, maxRetries: 10, retryDelay: 50}).catch(
+      () => {}
+    );
+  }
+});
 
 test('a wrong request starts nothing', {timeout}, t =>
   withTestServer(options, async base => {
