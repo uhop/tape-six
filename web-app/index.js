@@ -191,18 +191,30 @@ window.addEventListener('DOMContentLoaded', () => {
     await window.__tape6_reportResults?.(hasFailed ? 'failure' : 'success');
   };
 
+  let tableQuestion = 0;
   const drawTable = async () => {
     const {q, options} = read(),
       {search} = window.location,
+      isFailureOnly = options.failureOnly,
+      number = ++tableQuestion;
+    let answer, lists, problem;
+    try {
       [answer, ...lists] = await Promise.all([
         ask('/--results'),
         ...(q.length ? ['', '?on=server'] : []).map(on =>
           // an entry can be wrong for one of the two
           ask('/--patterns' + withFiles(on, q)).catch(() => [])
         )
-      ]),
-      isFailureOnly = options.failureOnly;
-    if (read().view !== 'results') return;
+      ]);
+    } catch (error) {
+      problem = error.message;
+    }
+    // a later request has its own answer
+    if (number !== tableQuestion || read().view !== 'results') return;
+    if (problem) {
+      table.about.textContent = problem;
+      return;
+    }
     table.draw(answer, {
       files: [...sides.browser.files, ...sides.server.files],
       selected: q.length ? new Set(lists.flat()) : null,
@@ -231,7 +243,7 @@ window.addEventListener('DOMContentLoaded', () => {
     for (const link of [tests, results]) link.removeAttribute('aria-current');
     (isTable ? results : tests).setAttribute('aria-current', 'page');
     document.title = project + ': ' + (isTable ? 'results' : 'tests') + ' - tape6';
-    if (isTable) drawTable().catch(error => (table.about.textContent = error.message));
+    if (isTable) drawTable();
   };
 
   document.addEventListener('submit', event => {

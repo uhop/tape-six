@@ -332,6 +332,54 @@ test('files run on the server, on demand', {timeout: 30000}, t =>
   })
 );
 
+test('a late answer does not cover a newer table', {timeout: 20000}, async t => {
+  const {window, page, press} = await openPage('?view=results', {isRunning: false}),
+    head = () => page.querySelector('#results thead')?.textContent ?? '',
+    about = () => page.querySelector('#results .about').textContent,
+    {fetch} = window,
+    held = [],
+    ask = () => press("nav a[href*='results']"),
+    answer = async (i, name) => {
+      const counts = {tests: 1, asserts: 1, failed: 0, skipped: 0, todo: 0},
+        result = {
+          ...{environment: name + '-up', file: 'tests/test-sample.js', name, version: '1'},
+          ...{
+            system: 'Up',
+            state: 'passed',
+            counts,
+            time: 1,
+            date: '2026-12-31T00:00:00Z',
+            code: ''
+          }
+        };
+      held[i].resolve({ok: true, json: async () => ({code: '', results: [result]})});
+      // the page draws in microtasks, so it is done by the next task
+      await new Promise(resolve => setTimeout(resolve));
+    };
+  await until(about);
+  window.fetch = (url, ...args) =>
+    url === '/--results'
+      ? new Promise((resolve, reject) => held.push({resolve, reject}))
+      : fetch(url, ...args);
+
+  ask();
+  ask();
+  await until(() => held.length === 2);
+  await answer(1, 'newer');
+  t.matchString(head(), /newer/);
+  await answer(0, 'older');
+  t.matchString(head(), /newer/, 'an older answer');
+
+  ask();
+  ask();
+  await until(() => held.length === 4);
+  await answer(3, 'newest');
+  held[2].reject(new TypeError('no connection'));
+  await new Promise(resolve => setTimeout(resolve));
+  t.matchString(head(), /newest/);
+  t.notOk(/does not answer/.test(about()), 'an older error');
+});
+
 test('the results of other browsers are compared', {timeout: 30000}, t =>
   keepSettings(async () => {
     const name = 'tests/test-sample.js',
