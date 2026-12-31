@@ -18,7 +18,10 @@ const withProject = async fn => {
     await writeFile(join(folder, 'tests/test-b.js'), '2');
     return await fn(folder);
   } finally {
-    await rm(folder, {recursive: true, force: true});
+    // Windows holds a folder until the last process that worked in it is gone
+    await rm(folder, {recursive: true, force: true, maxRetries: 10, retryDelay: 50}).catch(
+      () => {}
+    );
   }
 };
 

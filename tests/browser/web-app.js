@@ -148,8 +148,9 @@ test('the page has two layouts, and picks a file by its address', {timeout: 2000
     t.equal(text('#detail h2'), dir + fails, 'the failed file comes first');
 
     const picked = heard(window, 'hashchange');
-    window.location.hash = dir + passes;
+    row(passes).querySelector('a').click();
     await picked;
+    t.equal(decodeURIComponent(window.location.hash), '#' + dir + passes);
     t.equal(text('#detail h2'), dir + passes);
     t.equal(page.querySelectorAll('#list [aria-current]').length, 1);
 
@@ -157,6 +158,15 @@ test('the page has two layouts, and picks a file by its address', {timeout: 2000
     t.equal(localStorage.getItem('tape6.layout'), null);
     t.ok(row(passes).open, 'the picked file stays open');
     t.equal(page.querySelector('#detail').hidden, true);
+  })
+);
+
+test('an address opens its file', {timeout: 20000}, t =>
+  keepSettings(async () => {
+    const passes = 'web-app/prints.js',
+      {row, verdict} = await openPage('?q=/' + dir + passes + '#' + dir + passes);
+    t.equal(verdict, 'success');
+    t.ok(row(passes).open, 'though it did not fail');
   })
 );
 
