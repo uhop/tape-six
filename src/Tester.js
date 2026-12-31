@@ -17,6 +17,9 @@ const isErrorClass = fn =>
 // deep6's cheapest value-preserving mode (bisimulation); 'graph' is out.
 const isString = value => typeof value == 'string' || value instanceof String;
 
+// RegExp, and what has its interface, such as RE2
+const isRegExpLike = value => typeof value?.test == 'function' && typeof value.source == 'string';
+
 const equalOptions = {circular: true};
 const looseEqualOptions = {circular: true, loose: true};
 
@@ -26,7 +29,7 @@ const applyMatcher = (actual, matcher) => {
     if (isErrorClass(matcher)) return actual instanceof matcher;
     return !!matcher(actual);
   }
-  if (matcher instanceof RegExp) {
+  if (isRegExpLike(matcher)) {
     const str = actual instanceof Error ? actual.message : String(actual);
     return matcher.test(str);
   }

@@ -14,6 +14,33 @@ class SpyReporter {
 
 const verdicts = reporter => reporter.reports.map(r => !!r.fail);
 
+test('a matcher that looks like a RegExp is tested against the text', async t => {
+  const reporter = new SpyReporter(),
+    sub = new Tester(0, reporter),
+    boom = () => {
+      throw new Error('boom');
+    },
+    // the parts of an RE2 instance that count
+    like = text => ({source: text, test: string => string.includes(text)});
+  sub.throws(boom, like('oo'));
+  sub.throws(boom, like('x'));
+  await sub.rejects(Promise.reject(new Error('boom')), like('oo'));
+  await sub.rejects(Promise.reject(new Error('boom')), like('x'));
+  await sub.resolves(Promise.resolve(123), like('2'));
+  await sub.resolves(Promise.resolve(123), like('x'));
+  t.deepEqual(verdicts(reporter), [false, true, false, true, false, true]);
+});
+
+test('an object with only a test method or only a source stays a pattern', async t => {
+  const reporter = new SpyReporter(),
+    sub = new Tester(0, reporter),
+    never = () => false;
+  await sub.resolves(Promise.resolve({test: never, a: 1}), {test: never});
+  await sub.resolves(Promise.resolve({source: 'x', a: 1}), {source: 'x'});
+  await sub.resolves(Promise.resolve({source: 'x', a: 1}), {source: 'y'});
+  t.deepEqual(verdicts(reporter), [false, false, true]);
+});
+
 class CustomError extends Error {
   constructor(msg, code) {
     super(msg);

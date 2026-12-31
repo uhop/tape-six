@@ -161,8 +161,8 @@ await t.resolves(readConfig(), {strict: true}); // deep6 object pattern on the r
 Matcher rules:
 
 - **Error subclass** (a function whose prototype is Error) → `instanceof` check.
-- **RegExp** → tested against `value.message` when the value is an `Error`, otherwise against
-  `String(value)`.
+- **RegExp**, or an object with its `test` method and a string `source`, such as an `RE2` instance →
+  tested against `value.message` when the value is an `Error`, otherwise against `String(value)`.
 - **Function** (non-Error-class) → predicate; truthy return = match.
 - **Object** (non-null, non-RegExp) → uses deep6's `match()` for partial structural matching: every
   key the pattern names must be present in the value, and keys the pattern doesn't name are ignored.

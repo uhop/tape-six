@@ -3,7 +3,9 @@
  * rejection reason, or the resolved value as is: any value, not only an `Error`.
  *
  * - An `Error` subclass — checks `instanceof`.
- * - A `RegExp` — tested against `value.message` when the value is an `Error`, otherwise against `String(value)`.
+ * - A `RegExp`, or an object with its `test` method and a string `source`, such as an `RE2`
+ *   instance — tested against `value.message` when the value is an `Error`, otherwise against
+ *   `String(value)`.
  * - A predicate function — called with the value; truthy return = match.
  * - An object pattern — uses deep6's `match` for structural matching: every key it names must be
  *   present. A plain-object pattern doesn't match a class instance, such as an `Error`: check an
@@ -549,7 +551,7 @@ export declare interface Tester {
    * Asserts that `fn` throws a value matching `matcher`. Any thrown value counts, not only an `Error`.
    * `matcher` may be:
    * - an `Error` subclass (checks `instanceof`)
-   * - a `RegExp` (tested against `value.message` when the thrown value is an `Error`, otherwise against `String(value)`)
+   * - a `RegExp` or an `RE2` instance (tested against `value.message` when the thrown value is an `Error`, otherwise against `String(value)`)
    * - a predicate function (called with the thrown value; truthy return = match)
    * - an object pattern (uses deep6's `match`; a plain-object pattern doesn't match a class
    *   instance, such as an `Error`)
