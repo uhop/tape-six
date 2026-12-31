@@ -382,6 +382,8 @@ Configured via environment variables: `HOST` (default: localhost), `PORT` (defau
 openssl when omitted).
 Navigate to `http://localhost:3000` for the web UI.
 
+It keeps the latest result of each test file in each browser and runtime that ran it from the page, browsers on other machines included. `GET /--results` returns `{code, results: [{environment, file, name, version, system, state, counts, time, date, code}]}`; a result whose `code` differs from the top one is of other code than the project has now. `GET /--results/ENVIRONMENT/FILE` (such as `safari-ipados`, and the file's path percent-encoded) returns the file's events: assertions with `fail`, `expected`, `actual`, `at`, and `stack`, and console output. On disk they are in `node_modules/.cache/tape6/results/`.
+
 Request routing: reserved control endpoints (`/--files`, `/--run`, `/--results`, `/--code`, `/--tests`,
 `/--patterns`, `/--importmap`, `/--plugins`) → plugins by longest prefix → static files (GET/HEAD only; plugins see all verbs).
 
