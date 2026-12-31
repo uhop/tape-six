@@ -3,9 +3,10 @@ import defer from '../src/utils/defer.js';
 import {isStopTest} from '../src/State.js';
 import TapReporter from '../src/reporters/TapReporter.js';
 import JSONLReporter from '../src/reporters/JSONLReporter.js';
-import {readAddress, withFiles, withSwitch} from './address.js';
+import {readAddress, withFiles, withSide, withSwitch} from './address.js';
 import Results from './results.js';
 import {runHere} from './run-here.js';
+import {runThere} from './run-there.js';
 import View from './view.js';
 
 setConfiguredFlag(true); // we are running the show
@@ -62,7 +63,18 @@ window.addEventListener('DOMContentLoaded', () => {
   controls.layout.value = localStorage.getItem(layoutKey) || '';
 
   const view = new View(controls.layout.value),
-    results = new Results(view);
+    // each place to run has files and results of its own
+    makeSide = (run, noFiles) => ({
+      run,
+      results: new Results(view),
+      files: [],
+      groups: {},
+      problem: noFiles
+    }),
+    sides = {
+      browser: makeSide(runHere, 'No tests were specified for a browser!'),
+      server: makeSide(runThere, 'This server does not run tests.')
+    };
 
   // a class, since a style sheet can read a checkbox only where :has() is known
   const applySwitches = () => {
@@ -73,21 +85,20 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  let usualFiles = [],
-    usualProblem = 'No tests were specified for a browser!',
+  let side = sides.browser,
     selected = [], // the files that the address comes to
     question = 0,
     stopping = null; // of the run
 
   const select = async () => {
-    const {q} = read(),
+    const {q, on} = read(),
       number = ++question;
     let files = [],
       problem = '';
     try {
-      files = q.length ? await ask('/--patterns' + withFiles('', q)) : usualFiles;
+      files = q.length ? await ask('/--patterns' + withFiles(withSide('', on), q)) : side.files;
       if (!files.length) {
-        problem = q.length ? 'No test files match: ' + q.join(' ') : usualProblem;
+        problem = q.length ? 'No test files match: ' + q.join(' ') : side.problem;
       }
     } catch (error) {
       problem = error.message;
@@ -95,25 +106,46 @@ window.addEventListener('DOMContentLoaded', () => {
     // a later change of the address has its own answer
     if (number !== question) return;
     selected = files;
-    results.add(files);
-    view.select(q, {files, problem});
+    side.results.add(files);
+    view.select(q, files.length);
+    view.setProblem(problem);
+  };
+
+  const showSide = () => {
+    const {on} = read();
+    controls.on.value = on;
+    side = sides[on];
+    selected = [];
+    side.results.add(side.files);
+    view.showGroups(side.groups);
+    view.draw(side.results);
+    return select();
   };
 
   const run = async files => {
     if (stopping || !files.length) return;
     stopping = new AbortController();
     const {options, parallel} = read(),
+      {results} = side,
       textReporter = getTextReporter(options);
+    let hasFailed = true;
+    view.setProblem('');
     results.start(files);
-    const hasFailed = await runHere(files, {
-      options,
-      parallel,
-      signal: stopping.signal,
-      onEvent: event => {
-        if (textReporter) reportAsText(textReporter, event);
-        results.report(event);
-      }
-    });
+    try {
+      hasFailed = await side.run(files, {
+        options,
+        parallel,
+        signal: stopping.signal,
+        onEvent: event => {
+          if (textReporter) reportAsText(textReporter, event);
+          results.report(event);
+        }
+      });
+    } catch (error) {
+      // no file has started
+      results.report({type: 'end', test: 0, name: ''});
+      view.setProblem(error.message);
+    }
     stopping = null;
     await window.__tape6_reportResults?.(hasFailed ? 'failure' : 'success');
   };
@@ -126,7 +158,7 @@ window.addEventListener('DOMContentLoaded', () => {
         run(selected);
         break;
       case 'failed':
-        run(results.select('failed'));
+        run(side.results.select('failed'));
         break;
       case 'one':
         run([button.value]);
@@ -155,6 +187,10 @@ window.addEventListener('DOMContentLoaded', () => {
         keep(layoutKey, value);
         view.setLayout(value);
         break;
+      case 'on':
+        changeAddress(withSide(search, value));
+        showSide();
+        break;
       case 'q': {
         const others = read().q.filter(entry => entry !== value);
         changeAddress(withFiles(search, checked ? [...others, value] : others));
@@ -174,7 +210,8 @@ window.addEventListener('DOMContentLoaded', () => {
     .addEventListener('input', ({target}) => view.find(target.value));
   window.addEventListener('popstate', () => {
     applySwitches();
-    select();
+    if (!stopping && side !== sides[read().on]) showSide();
+    else select();
   });
 
   fetch(new URL('../package.json', import.meta.url))
@@ -182,25 +219,32 @@ window.addEventListener('DOMContentLoaded', () => {
     .then(({version}) => (document.querySelector('footer').textContent = 'tape6 ' + version));
 
   applySwitches();
-  view.draw(results);
+  view.draw(side.results);
 
   defer(async () => {
     try {
-      const {project, browser} = await ask('/--files');
+      const {project, browser, server} = await ask('/--files');
       document.querySelector('h1').textContent = project;
       document.title = project + ': tests - tape6';
-      usualFiles = browser.files;
-      view.showGroups(browser.groups);
+      if (server) {
+        sides.server.problem = 'No tests were specified for the server!';
+        view.side.hidden = false;
+        view.side.querySelector('[value="server"] + span').textContent =
+          server.runtime + ' ' + server.version + ' on the server';
+      }
+      Object.assign(sides.browser, browser);
+      Object.assign(sides.server, server);
     } catch (error) {
       // an address with files of its own runs all the same
-      usualProblem = error.message;
+      side.problem = error.message;
     }
-    results.add(usualFiles);
-    await select();
+    await showSide();
     if (!selected.length) {
       await window.__tape6_reportResults?.('failure');
       return;
     }
-    if (read().view !== 'files') run(selected);
+    const {on, view: shown} = read();
+    // a link must not start a program on this machine by itself
+    if (on === 'browser' && shown !== 'files') run(selected);
   });
 });

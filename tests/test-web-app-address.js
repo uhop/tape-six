@@ -1,10 +1,11 @@
 import test from '../index.js';
-import {readAddress, withFiles, withSwitch} from '../web-app/address.js';
+import {readAddress, withFiles, withSide, withSwitch} from '../web-app/address.js';
 
 test('what an address says', t => {
   const bare = readAddress('');
   t.deepEqual(bare.q, []);
-  t.equal(bare.parallel, 1);
+  t.equal(bare.parallel, null, 'the runner decides');
+  t.equal(bare.on, 'browser');
   t.equal(bare.view, '');
   t.match(bare.options, {failureOnly: false, showData: true, showStack: false, flags: ''});
 
@@ -27,7 +28,7 @@ test('what an address says', t => {
   );
 
   const parallel = text => readAddress('?par=' + text).parallel;
-  t.deepEqual(['0', '-3', 'x', '1000', '2'].map(parallel), [1, 1, 1, 100, 2]);
+  t.deepEqual(['0', '-3', 'x', '1000', '2.5'].map(parallel), [null, null, null, 100, 2]);
 });
 
 test('an address with other files', t => {
@@ -38,6 +39,13 @@ test('an address with other files', t => {
   t.equal(withFiles('?q=a.js', []), '', 'no query is left');
   const odd = ['tests/[a&b] #1.js', 'tests/test-*.js', '!tests/ü.js'];
   t.deepEqual(readAddress(withFiles('', odd)).q, odd, 'any name survives');
+});
+
+test('an address for the other place to run', t => {
+  t.equal(withSide('?par=4&q=a.js', 'server'), '?par=4&on=server', 'its files are others');
+  t.equal(withSide('?on=server&q=a.js', 'browser'), '');
+  t.equal(readAddress('?on=server').on, 'server');
+  t.equal(readAddress('?on=mars').on, 'browser');
 });
 
 test('an address with a switch turned', t => {

@@ -77,11 +77,12 @@ export const resolveTests: (
 /**
  * The usual files of `type`, and the groups that a run of it can name, `@dom`, each with its files.
  * The groups of the other runtimes are left out, and a group whose list is wrong has no files.
+ * `problem` says what is wrong with the list of the usual files.
  */
 export const listFiles: (
   rootFolder: string,
   type?: string
-) => Promise<{files: string[]; groups: Record<string, string[]>}>;
+) => Promise<{files: string[]; groups: Record<string, string[]>; problem?: string}>;
 
 export type RuntimeName = 'node' | 'bun' | 'deno' | 'browser' | 'unknown';
 

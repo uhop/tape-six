@@ -170,6 +170,24 @@ test('the record of a run', async t => {
     t.equal(added[3].time, 3);
   });
 
+  await t.test('takes the events of a server', t => {
+    const {added, results} = run([
+      ...file('tests/a.js', [{type: 'stdout', name: 'printed by hand', skip: false}]),
+      {
+        type: 'assert',
+        test: 1,
+        name: 'wrong',
+        fail: true,
+        marker: {},
+        stackList: ['one (a.js:1:2)', 'two (b.js:3:4)']
+      }
+    ]);
+    t.match(added[1], {type: 'console', method: 'stdout', name: 'printed by hand'});
+    t.equal(added[1].file, undefined, 'any of the running files can have written it');
+    t.equal(results.files.get('tests/a.js').events.length, 2);
+    t.equal(added[3].stack, 'at one (a.js:1:2)\nat two (b.js:3:4)');
+  });
+
   await t.test('keeps a failure that no file holds', t => {
     const {results} = run([
       ...file('tests/a.js', []),

@@ -101,10 +101,15 @@ test('test server: /--files describes the project', async t => {
 
   const wrong = await describe({
     ...tests,
-    'package.json': JSON.stringify({tape6: {tests: ['/tests/missing.js']}})
+    'package.json': JSON.stringify({
+      name: 'my-project',
+      tape6: {tests: ['/tests/missing.js'], quick: '/tests/test-a.js'}
+    })
   });
-  t.equal(wrong.status, 400);
-  t.matchString(wrong.answer.error.message, /missing\.js/);
+  t.equal(wrong.answer.project, 'my-project');
+  t.deepEqual(wrong.answer.browser.files, []);
+  t.deepEqual(wrong.answer.browser.groups['@quick'], ['tests/test-a.js'], 'a good group works');
+  t.matchString(wrong.answer.browser.problem, /missing\.js/);
 });
 
 test('test server: a second close() waits for the server to close', async t => {

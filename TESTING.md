@@ -891,6 +891,7 @@ http://localhost:3000/
 The web app fetches the configured test list from the server and runs them. It lists the files by
 folder: select files, folders, or groups, and click **Run**, or click **Run failed** to run only the
 files that failed. To select first, open `http://localhost:3000/?view=files`, which runs nothing.
+**Run on** switches between this browser and the runtime of the server, such as Node.js.
 
 ### Running specific test files by name
 

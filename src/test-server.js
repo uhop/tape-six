@@ -11,6 +11,8 @@ import {startServer} from './server.js';
 import {toRequest, respondWith, writeResponse} from './test-server/adapter.js';
 import {PluginRegistry} from './test-server/registry.js';
 import {createControl} from './test-server/control.js';
+import {createHostGuard} from './test-server/guard.js';
+import {createRuns} from './test-server/runs.js';
 import {createStatics} from './test-server/statics.js';
 import {makeTrace} from './test-server/trace.js';
 import {resolveCerts} from './test-server/certs.js';
@@ -27,6 +29,9 @@ const defaultWebAppPath = rootFolder => {
     webAppPath = webAppPath.replaceAll(path.win32.sep, path.posix.sep);
   return webAppPath;
 };
+
+const unknownHost = name =>
+  `This server is not known as ${JSON.stringify(name)}. If the name is yours, add it to TAPE6_ALLOWED_HOSTS.`;
 
 export const createTestServer = async (options = {}) => {
   const rootFolder = path.resolve(options.rootFolder || process.cwd()),
@@ -45,11 +50,22 @@ export const createTestServer = async (options = {}) => {
 
   const api = {rootFolder, config, base: '', protocol, log, trace};
   const registry = new PluginRegistry(api);
-  const control = createControl({rootFolder, registry, remotePlugins});
+  const runs = options.runs ? createRuns({rootFolder}) : null;
+  const control = createControl({rootFolder, registry, remotePlugins, runs});
+  const isKnownHost = createHostGuard(
+    host,
+    options.allowedHosts || (runtime.getEnvVar('TAPE6_ALLOWED_HOSTS') || '').split(/[\s,]+/)
+  );
   const statics = createStatics({rootFolder, webAppPath, trace});
 
   const handler = async (req, res) => {
     try {
+      const authority = req.authority || req.headers.host;
+      if (!isKnownHost(authority)) {
+        res.writeHead(403, {'content-type': 'application/json'});
+        res.end(JSON.stringify({error: {message: unknownHost(authority)}}) + '\n');
+        return trace(403, req);
+      }
       const pathname = new URL(req.url, 'http://localhost').pathname,
         method = req.method.toUpperCase();
       let request = null;
@@ -126,6 +142,7 @@ export const createTestServer = async (options = {}) => {
   const close = () =>
     (closing ??= (async () => {
       await registry.closeAll();
+      await runs?.close();
       if (sessions) for (const session of sessions) session.destroy();
       await lifecycle.close();
     })());

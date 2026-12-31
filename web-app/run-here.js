@@ -15,7 +15,7 @@ const getImportmap = async () => {
 export const runHere = async (files, {options, parallel, signal, onEvent}) => {
   await selectTimer();
   const reporter = new ProxyReporter({...options, reportTo: onEvent}),
-    worker = new TestWorker(reporter, parallel, {...options, importmap: await getImportmap()}),
+    worker = new TestWorker(reporter, parallel ?? 1, {...options, importmap: await getImportmap()}),
     stop = () => worker.stop();
   setReporter(reporter);
 

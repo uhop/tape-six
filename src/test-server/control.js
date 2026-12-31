@@ -1,12 +1,14 @@
 import {promises as fsp} from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 
 import {
   FileListError,
   getConfig,
   listFiles,
   resolvePatterns,
-  resolveTests
+  resolveTests,
+  runtime
 } from '../utils/config.js';
 
 const toPosix = files =>
@@ -38,33 +40,42 @@ const getProjectName = async rootFolder => {
   return path.basename(rootFolder);
 };
 
-const describeProject = async rootFolder => {
-  const {files, groups} = await listFiles(rootFolder, 'browser');
+const describeSide = async (rootFolder, type) => {
+  const {files, groups, problem} = await listFiles(rootFolder, type);
   for (const name in groups) groups[name] = toPosix(groups[name]);
-  return {
-    project: await getProjectName(rootFolder),
-    browser: {files: toPosix(files), groups}
-  };
+  return {files: toPosix(files), groups, problem};
 };
 
-export const createControl = ({rootFolder, registry, remotePlugins = true}) => {
+// `server` is there when the page can run tests on it
+const describeProject = async (rootFolder, canRun) => ({
+  project: await getProjectName(rootFolder),
+  browser: await describeSide(rootFolder, 'browser'),
+  server: canRun
+    ? {
+        runtime: runtime.name[0].toUpperCase() + runtime.name.slice(1),
+        version: process.versions[runtime.name],
+        ...(await describeSide(rootFolder, runtime.name))
+      }
+    : undefined
+});
+
+export const createControl = ({rootFolder, registry, remotePlugins = true, runs = null}) => {
   const endpoints = new Map([
-    ['/--files', readOnly(() => respondWithFiles(describeProject(rootFolder)))],
+    [
+      '/--files',
+      readOnly(async () => Response.json(await describeProject(rootFolder, Boolean(runs))))
+    ],
     [
       '/--tests',
       readOnly(() => respondWithFiles(resolveTests(rootFolder, 'browser').then(toPosix)))
     ],
     [
       '/--patterns',
-      readOnly(request =>
-        respondWithFiles(
-          resolvePatterns(
-            rootFolder,
-            new URL(request.url).searchParams.getAll('q'),
-            'browser'
-          ).then(toPosix)
-        )
-      )
+      readOnly(request => {
+        const query = new URL(request.url).searchParams,
+          type = query.get('on') === 'server' ? runtime.name : 'browser';
+        return respondWithFiles(resolvePatterns(rootFolder, query.getAll('q'), type).then(toPosix));
+      })
     ],
     [
       '/--importmap',
@@ -74,6 +85,8 @@ export const createControl = ({rootFolder, registry, remotePlugins = true}) => {
       })
     ]
   ]);
+
+  if (runs) endpoints.set('/--run', runs.start);
 
   const pluginsEndpoint = async request => {
     const method = request.method,

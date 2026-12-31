@@ -34,13 +34,15 @@ Two components listen on a socket, both on the developer's own machine:
 
 - **The test server** (`tape6-server`, built on `createTestServer`) serves the files under its root
   folder, the web app that runs tests in a browser, and the routes its plugins add to a browser on
-  the same machine. It binds to `localhost` by default. With HTTPS on, it runs `openssl` once to
-  make a self-signed certificate and caches it under `node_modules/.cache/tape6/`.
+  the same machine. When you ask for it on the web app's page, it runs the project's own tests on
+  its own runtime. It binds to `localhost` by default. With HTTPS on, it runs `openssl` once to make
+  a self-signed certificate and caches it under `node_modules/.cache/tape6/`.
 - **The test helpers** `startServer` and `withServer` listen on `127.0.0.1` for the length of a test
   and hand each request to the handler the test supplies.
 
 **The test server is not hardened. Run it on `localhost` only, never on a network other people can
-reach.** It authenticates nobody and serves your project folder to whoever connects.
+reach.** It authenticates nobody, serves your project folder to whoever connects, and lets them run
+the project's tests.
 
 **Test files, configuration, and flags are trusted.** They are code and settings a developer writes,
 run on a developer's machine or in CI.
@@ -83,7 +85,13 @@ them is reached locally. Published advisories here are scored that way, and a re
 ## Hardening already shipped
 
 The repository has no [published advisories](https://github.com/uhop/tape-six/security/advisories)
-yet.
+yet. The test server guards against pages of other sites that are open in the same browser:
+
+- It answers only requests for its own names, so a site that points its name at your machine reads
+  nothing (DNS rebinding). `TAPE6_ALLOWED_HOSTS` adds names.
+- It starts tests only for its own page, by the `Origin` header, and only files of the project. The
+  request supplies no code and no command-line options.
+- A server that is embedded with `createTestServer` starts no tests unless its `runs` option is on.
 
 ## Supported versions
 

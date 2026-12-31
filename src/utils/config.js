@@ -220,7 +220,12 @@ export const listFiles = async (rootFolder, type = runtime.name) => {
       groups[entry] = [];
     }
   }
-  return {files: await resolveTests(rootFolder, type), groups};
+  try {
+    return {files: await resolveTests(rootFolder, type), groups};
+  } catch (error) {
+    if (!(error instanceof FileListError)) throw error;
+    return {files: [], groups, problem: error.message};
+  }
 };
 
 export const noFilesMessage = async (files, rootFolder, type, headline = 'No files found.') => {

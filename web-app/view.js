@@ -84,6 +84,7 @@ export class View {
     // looked up once: the form's own list holds the controls of every file
     const {run, failed, stop, clear} = document.querySelector('#tests').elements;
     this.buttons = {run, failed, stop, clear};
+    this.side = document.querySelector('#side');
     this.groups = document.querySelector('#groups');
     this.problem = document.querySelector('#problem');
     this.nothing = document.querySelector('#nothing');
@@ -125,6 +126,7 @@ export class View {
   }
 
   draw(results) {
+    if (this.results !== results) this.#dropLoose();
     this.results = results;
     this.rows.clear();
     this.reports.clear();
@@ -171,12 +173,14 @@ export class View {
   showGroups(groups) {
     this.known = groups;
   }
-  /** Shows what the address selects: its entries, and the files or the problem they come to. */
-  select(entries, {files, problem}) {
+  setProblem(text) {
+    this.problem.textContent = text;
+    this.problem.hidden = !text;
+  }
+  /** Shows what the address selects: its entries, and the number of files they come to. */
+  select(entries, count) {
     this.selected = entries;
-    this.count = files.length;
-    this.problem.textContent = problem;
-    this.problem.hidden = !problem;
+    this.count = count;
     this.#tick();
     this.#updateButtons();
   }
@@ -202,13 +206,8 @@ export class View {
   }
   add(event, file) {
     if (!file) {
-      if (!this.loose) {
-        this.loose = new Report([]);
-        this.panes.after(
-          h('section', {id: 'loose'}, h('h2', null, 'Outside any file'), this.loose.node)
-        );
-      }
-      this.loose.add(event);
+      if (this.loose) this.loose.add(event);
+      else this.#showLoose();
       return;
     }
     this.reports.get(file.name)?.add(event);
@@ -220,10 +219,8 @@ export class View {
     const {counts, states, time, isRunning, isBailedOut} = results,
       {asserts, failed, skipped, todo} = counts;
     if (!isRunning) this.isStopping = false;
-    if (this.loose && !results.loose.events.length) {
-      this.loose.node.parentNode.remove();
-      this.loose = null;
-    }
+    if (!results.loose.events.length) this.#dropLoose();
+    else if (!this.loose) this.#showLoose();
     this.donut.show([
       {value: asserts - skipped - failed, className: 'success'},
       // a bail-out scores nothing
@@ -253,6 +250,16 @@ export class View {
     this.#updateButtons();
   }
 
+  #showLoose() {
+    this.loose = new Report(this.results.loose.events);
+    this.panes.after(
+      h('section', {id: 'loose'}, h('h2', null, 'Outside any file'), this.loose.node)
+    );
+  }
+  #dropLoose() {
+    this.loose?.node.parentNode.remove();
+    this.loose = null;
+  }
   #drawRow(file) {
     const [, name] = split(file.name),
       attributes = {'data-file': file.name},
@@ -303,6 +310,7 @@ export class View {
     stop.textContent = this.isStopping ? 'Stopping…' : 'Stop';
     stop.disabled = !isRunning || this.isStopping;
     clear.disabled = !this.selected.length;
+    this.side.disabled = isRunning;
     document.body.classList.toggle('busy', isRunning);
   }
   #tick() {

@@ -31,6 +31,7 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
   console.log('  PORT            Server port (default: 3000)');
   console.log('  SERVER_ROOT     Root directory for serving files (default: cwd)');
   console.log('  WEBAPP_PATH     Path to the web app directory');
+  console.log('  TAPE6_ALLOWED_HOSTS  More names of this server, such as devbox.example.com');
   console.log('  TAPE6_PROTOCOL  Protocol: h1 or h2 (default: h1)');
   console.log('  TAPE6_CERT      Path to a TLS certificate (h2)');
   console.log('  TAPE6_KEY       Path to its private key (h2)');
@@ -95,6 +96,7 @@ try {
     protocol,
     plugins,
     remotePlugins,
+    runs: true,
     trace: traceCalls
   });
   const bind = portToString(testServer.port);

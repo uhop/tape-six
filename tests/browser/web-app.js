@@ -262,3 +262,24 @@ test('a wrong selection says what is wrong', {timeout: 20000}, t =>
     t.equal(page.querySelector("#controls [name='run']").disabled, true);
   })
 );
+
+test('files run on the server, on demand', {timeout: 30000}, t =>
+  keepSettings(async () => {
+    const name = 'tests/test-sample.js',
+      {page, text, window, press, run} = await openPage('?on=server&q=' + name, {isRunning: false}),
+      button = page.querySelector("#controls [name='run']"),
+      row = () => page.querySelector(`[data-file="${name}"]`);
+    await until(() => button.textContent === 'Run 1 file');
+    t.equal(text('#verdict strong'), 'Nothing has run', 'a link starts no program');
+    t.matchString(text('#side'), /(?:Node|Bun|Deno) \d+\.\d+\S* on the server/);
+
+    t.equal(await run("#controls [name='run']"), 'success');
+    t.equal(row().className, 'file passed');
+    t.equal(page.querySelectorAll('.test-iframe').length, 0, 'not in this browser');
+
+    press("[name='on'][value='browser']");
+    t.equal(window.location.search, '');
+    await until(() => button.textContent.startsWith('Run all'));
+    t.equal(row().className, 'file idle', 'each place has its own results');
+  })
+);

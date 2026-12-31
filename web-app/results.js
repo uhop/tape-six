@@ -12,6 +12,8 @@ const newFile = (name, state = 'idle') => ({
   events: []
 });
 
+const printTypes = ['console', 'stdout', 'stderr'];
+
 const fields = ['type', 'name', 'test', 'fail', 'skip', 'todo'],
   failureFields = [...fields, 'operator', 'expected', 'actual', 'error', 'at'];
 
@@ -21,9 +23,14 @@ const toRecord = event => {
   for (const field of event.fail ? failureFields : fields) {
     if (event[field] !== undefined) record[field] = event[field];
   }
-  if (event.fail && event.marker?.stack) record.stack = event.marker.stack;
+  // an event of the server has no marker
+  const stack = event.marker?.stack ?? event.stackList?.map(line => 'at ' + line).join('\n');
+  if (event.fail && stack) record.stack = stack;
   if (event.type === 'end' && event.diffTime !== undefined) record.time = event.diffTime;
-  if (event.type === 'console') record.method = event.data.method;
+  if (printTypes.includes(event.type)) {
+    record.type = 'console';
+    record.method = event.data?.method ?? event.type;
+  }
   return record;
 };
 
@@ -93,6 +100,11 @@ export class Results {
       case 'console':
         this.#add(toRecord(event));
         break;
+      case 'stdout':
+      case 'stderr':
+        // written past the console, a line does not say which of the running files it is from
+        this.#add(toRecord(event), null);
+        break;
       case 'bail-out':
         this.#add(toRecord(event));
         (this.file || this.loose).isBailedOut = true;
@@ -157,9 +169,9 @@ export class Results {
     this.files.set(file.name, file);
     this.view.replace(file);
   }
-  #add(record) {
-    (this.file || this.loose).events.push(record);
-    this.view.add(record, this.file);
+  #add(record, file = this.file) {
+    (file || this.loose).events.push(record);
+    this.view.add(record, file);
   }
   #count(name) {
     ++this.counts[name];

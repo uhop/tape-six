@@ -1,0 +1,16 @@
+{
+  "name": "server-runs",
+  "private": true,
+  "type": "module",
+  "tape6": {
+    "tests": [
+      "/tests/test-*.js"
+    ],
+    "waiting": [
+      "/tests/waits.js"
+    ],
+    "browser": [
+      "/tests/page.html"
+    ]
+  }
+}

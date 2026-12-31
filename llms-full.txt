@@ -377,13 +377,13 @@ tape6-server [options...]
 - `--version`, `-v` — show version and exit.
 
 Configured via environment variables: `HOST` (default: localhost), `PORT` (default: 3000),
-`SERVER_ROOT` (default: cwd), `WEBAPP_PATH`, `TAPE6_PROTOCOL` (`h1`/`h2`),
+`SERVER_ROOT` (default: cwd), `WEBAPP_PATH`, `TAPE6_ALLOWED_HOSTS` (more names of the server: a request by a name that isn't `localhost`, `HOST`, an IP address, dotless, or under `.localhost`, `.local`, `.lan`, `.internal`, `.home.arpa` gets 403), `TAPE6_PROTOCOL` (`h1`/`h2`),
 `TAPE6_CERT`/`TAPE6_KEY` (TLS cert/key paths for h2; auto-generates a self-signed cert via
 openssl when omitted).
 Navigate to `http://localhost:3000` for the web UI.
 
-Request routing: reserved control endpoints (`/--files`, `/--tests`, `/--patterns`, `/--importmap`,
-`/--plugins`) → plugins by longest prefix → static files (GET/HEAD only; plugins see all verbs).
+Request routing: reserved control endpoints (`/--files`, `/--run`, `/--tests`, `/--patterns`,
+`/--importmap`, `/--plugins`) → plugins by longest prefix → static files (GET/HEAD only; plugins see all verbs).
 
 ## Test server plugins and embedding
 
@@ -452,6 +452,7 @@ await withTestServer({rootFolder, plugins: [myPlugin]}, async base => {
 Inline plugins (factories, records, generator functions) are accepted in the `plugins` array
 and via `server.register(spec)`. Other config keys under `tape6.server`: `protocol`
 (`"h1"`/`"h2"`), `cert`/`key` (TLS paths), `remotePlugins` (boolean), `webAppPath`.
+`createTestServer` also takes `runs` (boolean, default `false`: lets the web UI run the project's tests on this runtime; `tape6-server` turns it on) and `allowedHosts` (array, instead of `TAPE6_ALLOWED_HOSTS`).
 
 Stateful fixtures should key state by an explicit `scope` (query param or `X-Scope` header)
 minted per test, so parallel workers sharing one server don't collide.

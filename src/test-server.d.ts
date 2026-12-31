@@ -111,6 +111,13 @@ export interface TestServerOptions {
   key?: string;
   /** Set to `false` to reject `PUT`/`DELETE` on `/--plugins`. Default: `true`. */
   remotePlugins?: boolean;
+  /** Set to `true` to let the web app run the project's tests on this runtime. Default: `false`. */
+  runs?: boolean;
+  /**
+   * Names of this server besides `host`, IP addresses, names with no dot, and names of a local
+   * network. A request by any other name is refused. Falls back to `TAPE6_ALLOWED_HOSTS`.
+   */
+  allowedHosts?: string[];
   /** Enable request trace logging. Default: `false`. */
   trace?: boolean;
   /** Force colors on/off for trace output. Defaults to TTY detection. */

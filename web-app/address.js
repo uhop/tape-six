@@ -37,7 +37,8 @@ const readFlags = flags => {
   return options;
 };
 
-const readParallel = text => (text > 0 ? Math.min(100, Math.max(1, Number(text))) : 1);
+// `null` leaves the number to the runner
+const readParallel = text => (text > 0 ? Math.min(100, Math.max(1, Math.floor(text))) : null);
 
 /** What the query of an address says: the files, the options of a run, and the view. */
 export const readAddress = search => {
@@ -46,6 +47,7 @@ export const readAddress = search => {
     q: query.getAll('q').map(toName),
     options: readFlags(query.getAll('flags').join('')),
     parallel: readParallel(query.get('par')),
+    on: query.get('on') === 'server' ? 'server' : 'browser',
     view: query.get('view') || ''
   };
 };
@@ -61,6 +63,15 @@ export const withFiles = (search, q) => {
   const query = new URLSearchParams(search);
   query.delete('q');
   for (const entry of q) query.append('q', entry);
+  return format(query);
+};
+
+/** The query for the other place to run, whose files are others. */
+export const withSide = (search, on) => {
+  const query = new URLSearchParams(search);
+  query.delete('q');
+  query.delete('on');
+  if (on === 'server') query.set('on', on);
   return format(query);
 };
 

@@ -1,0 +1,177 @@
+import {spawn} from 'node:child_process';
+import crypto from 'node:crypto';
+import path from 'node:path';
+import process from 'node:process';
+import {Readable} from 'node:stream';
+import {fileURLToPath} from 'node:url';
+
+import {
+  FileListError,
+  getGraceTimeout,
+  resolvePatterns,
+  resolveTests,
+  runtime
+} from '../utils/config.js';
+import lines from '../runners/proc/lines.js';
+import parse from '../runners/proc/parse-prefixed-jsonl.js';
+import wrap from '../runners/proc/wrap-lines.js';
+import {isForeign} from './guard.js';
+
+const runner = fileURLToPath(new URL('../../bin/tape6.js', import.meta.url)),
+  runnerArgs = runtime.name === 'deno' ? ['run', '-A', runner] : [runner],
+  encoder = new TextEncoder();
+
+// the page says how to run, whatever the server's own environment says
+const ownSettings = [
+  'TAPE6_CONTROL',
+  'TAPE6_FILTER',
+  'TAPE6_FLAGS',
+  'TAPE6_MIN',
+  'TAPE6_PAR',
+  'TAPE6_TAP',
+  'TAPE6_TEST_FILE_NAME'
+];
+
+const refuse = (status, message) => Response.json({error: {message}}, {status});
+
+const readSettings = async request => {
+  let settings;
+  try {
+    settings = await request.json();
+  } catch {
+    return null;
+  }
+  if (!settings || typeof settings != 'object') return null;
+  const {q = [], flags = '', par = 0} = settings,
+    isValid =
+      Array.isArray(q) &&
+      q.every(entry => typeof entry == 'string') &&
+      /^[a-z]*$/i.test(flags) &&
+      Number.isInteger(par) &&
+      par >= 0;
+  return isValid ? {q, flags: String(flags), par} : null;
+};
+
+// `null` stands for the usual files, whose names may not fit in a command line
+const resolveFiles = async (rootFolder, q) => {
+  const usual = q.length ? await resolveTests(rootFolder, runtime.name).catch(() => []) : null,
+    files = q.length
+      ? await resolvePatterns(rootFolder, q)
+      : await resolveTests(rootFolder, runtime.name);
+  if (!files.length) return files;
+  const isUsual =
+    !usual || (usual.length === files.length && usual.every((name, i) => name === files[i]));
+  return isUsual ? null : files;
+};
+
+// a page knows files by their names with slashes
+const toPageEvent = event =>
+  path.sep === path.win32.sep && event.test === 0 && event.name?.startsWith('FILE: /')
+    ? {...event, name: event.name.replaceAll(path.win32.sep, path.posix.sep)}
+    : event;
+
+/** Runs tests on the server's own runtime, one run at a time, and streams their events. */
+export const createRuns = ({rootFolder}) => {
+  let active = null;
+
+  const launch = ({files, flags, par}) => {
+    const prefix = crypto.randomUUID(),
+      env = {...process.env, TAPE6_JSONL: 'Y', TAPE6_JSONL_PREFIX: prefix};
+    for (const name of ownSettings) env[name] = '';
+    const child = spawn(
+        process.execPath,
+        [
+          ...runnerArgs,
+          '--flags',
+          flags,
+          ...(par ? ['--par', String(par)] : []),
+          // a name never reads as an option
+          ...(files || []).map(name => './' + name)
+        ],
+        {cwd: rootFolder, env, stdio: ['ignore', 'pipe', 'pipe']}
+      ),
+      run = {isStopping: false};
+    let timer = null;
+    run.stop = () => {
+      if (run.isStopping) return;
+      run.isStopping = true;
+      child.kill('SIGTERM');
+      timer = setTimeout(() => child.kill('SIGKILL'), getGraceTimeout());
+    };
+    run.exited = new Promise(resolve => {
+      child.on('exit', resolve);
+      child.on('error', resolve);
+    }).then(() => {
+      clearTimeout(timer);
+      run.isStopping = true; // nothing is left to stop
+      active = null;
+    });
+
+    const {readable, writable} = new TransformStream(),
+      writer = writable.getWriter(),
+      read = stream =>
+        Readable.toWeb(stream).pipeThrough(new TextDecoderStream()).pipeThrough(lines()),
+      forward = async events => {
+        for await (const event of events) {
+          await writer.write(encoder.encode(JSON.stringify(toPageEvent(event)) + '\n'));
+        }
+      };
+    Promise.all([
+      forward(read(child.stdout).pipeThrough(parse(prefix))),
+      forward(read(child.stderr).pipeThrough(wrap('stderr')))
+    ])
+      .then(() => writer.close())
+      // the page is gone
+      .catch(run.stop);
+    return {run, readable};
+  };
+
+  return {
+    async start(request) {
+      if (request.method != 'POST') {
+        return new Response(null, {status: 405, headers: {allow: 'POST'}});
+      }
+      if (isForeign(request)) {
+        return refuse(403, 'Tests can be started only from the page of this server.');
+      }
+      const settings = await readSettings(request);
+      if (!settings) {
+        return refuse(
+          400,
+          'The body must be {"q": ["file", …], "flags": "letters", "par": number}.'
+        );
+      }
+      let files;
+      try {
+        files = await resolveFiles(rootFolder, settings.q);
+      } catch (error) {
+        if (!(error instanceof FileListError)) throw error;
+        return refuse(400, error.message);
+      }
+      if (files && !files.length) return refuse(400, 'No test files match.');
+
+      // from here to the launch there is no wait but for a run that is ending
+      while (active) {
+        if (!active.isStopping) {
+          return refuse(
+            409,
+            'The server is already running tests, started from another page. Try again when it ends.'
+          );
+        }
+        await active.exited;
+      }
+      if (request.signal.aborted) return new Response(null, {status: 204});
+      const {run, readable} = launch({...settings, files});
+      active = run;
+      request.signal.addEventListener('abort', run.stop);
+      return new Response(readable, {
+        headers: {'content-type': 'application/x-ndjson', 'cache-control': 'no-store'}
+      });
+    },
+    async close() {
+      if (!active) return;
+      active.stop();
+      await active.exited;
+    }
+  };
+};

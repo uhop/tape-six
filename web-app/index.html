@@ -57,6 +57,15 @@
 
       <form id="tests" autocomplete="off">
         <div id="controls">
+          <fieldset id="side" class="choice" hidden>
+            <legend>Run on</legend>
+            <label
+              ><input type="radio" name="on" value="browser" checked /><span
+                >This browser</span
+              ></label
+            >
+            <label><input type="radio" name="on" value="server" /><span></span></label>
+          </fieldset>
           <span class="actions">
             <button name="run" disabled>Run</button>
             <button name="failed" disabled>Run failed</button>
