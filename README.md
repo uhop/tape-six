@@ -502,6 +502,10 @@ Test output can be controlled by flags. See
 
 The most recent releases:
 
+- 1.20.0 _New: a redone browser page chooses files, reruns failures, runs tests on the server's
+  runtime, and compares results across browsers. Bug fixes: a browser run with a failure no longer
+  passes, and a stopped test is marked. `tape6-server` refuses unknown host names: see
+  `TAPE6_ALLOWED_HOSTS`._
 - 1.19.0 _New: named test groups (`npx tape6 '@dom'`) and a filter by test name (`--filter`). A test
   past its `timeout`, a missing test file, and a `tape6-proc` file with no tests now fail the run.
   Bug fixes: stuck files, broken pages, and failing hooks no longer hang a run or cut it short._
