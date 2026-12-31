@@ -70,6 +70,8 @@ const toPageEvent = event =>
     ? {...event, name: event.name.replaceAll(path.win32.sep, path.posix.sep)}
     : event;
 
+const isRunEnd = event => event.type === 'end' && event.test === 0 && !event.name;
+
 /** Runs tests on the server's own runtime, one run at a time, and streams their events. */
 export const createRuns = ({rootFolder}) => {
   let active = null;
@@ -111,15 +113,22 @@ export const createRuns = ({rootFolder}) => {
       writer = writable.getWriter(),
       read = stream =>
         Readable.toWeb(stream).pipeThrough(new TextDecoderStream()).pipeThrough(lines()),
+      write = event => writer.write(encoder.encode(JSON.stringify(event) + '\n')),
       forward = async events => {
         for await (const event of events) {
-          await writer.write(encoder.encode(JSON.stringify(toPageEvent(event)) + '\n'));
+          if (isRunEnd(event)) end = event;
+          else await write(toPageEvent(event));
         }
       };
+    let end = null;
+    // the end goes last: what the error stream holds can come after it, and the page can ask for
+    // another run as soon as it hears of the end
     Promise.all([
+      run.exited,
       forward(read(child.stdout).pipeThrough(parse(prefix))),
       forward(read(child.stderr).pipeThrough(wrap('stderr')))
     ])
+      .then(() => end && write(end))
       .then(() => writer.close())
       // the page is gone
       .catch(run.stop);

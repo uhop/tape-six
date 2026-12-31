@@ -78,6 +78,17 @@ test('a run on the server is streamed to its end', {timeout}, t =>
   })
 );
 
+test('a run that ended makes room at once', {timeout}, t =>
+  withTestServer(options, async base => {
+    const statuses = new Set();
+    for (let i = 0; i < 8; ++i) {
+      const {status, events} = await run(base, {q: ['tests/test-passes.js']});
+      statuses.add(status + ' ' + events?.at(-1).type);
+    }
+    t.deepEqual([...statuses], ['200 end']);
+  })
+);
+
 test('a wrong request starts nothing', {timeout}, t =>
   withTestServer(options, async base => {
     const missing = await run(base, {q: ['tests/missing.js']});
