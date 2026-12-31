@@ -21,9 +21,11 @@ const optionNames = {
     l: 'showLog',
     n: 'showAssertNumber',
     m: 'monochrome',
-    j: 'useJsonL'
+    j: 'useJsonL',
+    c: 'noConsoleCapture',
+    h: 'hideStreams'
   },
-  options = {};
+  options = {showData: true};
 
 let flags = '',
   parallel = 1,
@@ -49,34 +51,52 @@ for (let i = 0; i < flags.length; ++i) {
 }
 options.flags = flags;
 
+const themeKey = 'tape6.theme',
+  layoutKey = 'tape6.layout';
+
+// a class, since a style sheet can read a checkbox only where :has() is known
+const applySwitch = ({name, checked}) => document.body.classList.toggle(name, checked);
+
+const keep = (key, value) =>
+  value ? localStorage.setItem(key, value) : localStorage.removeItem(key);
+
 window.addEventListener('DOMContentLoaded', () => {
-  const tools = document.querySelector('.tape6 form.tools');
-  if (tools) {
-    const report = document.querySelector('.tape6 .report'),
-      failedOnly = tools.querySelector('input[name="failed-only"]'),
-      showData = tools.querySelector('input[name="show-data"]'),
-      showStack = tools.querySelector('input[name="show-stack"]');
-    failedOnly.checked = !!options.failureOnly;
-    report.classList[options.failureOnly ? 'add' : 'remove']('failed-only');
-    showData.checked = !!options.showData;
-    report.classList[options.showData ? 'remove' : 'add']('hide-data');
-    showStack.checked = !!options.showStack;
-    report.classList[options.showStack ? 'remove' : 'add']('hide-stack');
-    showStack.disabled = !options.showData;
-    tools.onsubmit = () => false;
-    tools.onclick = event => {
-      if (event.target === failedOnly) {
-        report.classList[event.target.checked ? 'add' : 'remove']('failed-only');
-      } else if (event.target === showData) {
-        report.classList[event.target.checked ? 'remove' : 'add']('hide-data');
-        showStack.disabled = !event.target.checked;
-      } else if (event.target === showStack) {
-        report.classList[event.target.checked ? 'remove' : 'add']('hide-stack');
-      }
-    };
+  const {theme} = document.querySelector('#theme').elements,
+    controls = document.querySelector('#controls').elements;
+  theme.value = localStorage.getItem(themeKey) || '';
+  controls.layout.value = localStorage.getItem(layoutKey) || '';
+  for (const name of ['failureOnly', 'showData', 'showStack']) {
+    controls[name].checked = options[name];
+    applySwitch(controls[name]);
   }
 
-  const results = new Results(new View(document.querySelector('.tape6')));
+  const view = new View(controls.layout.value),
+    results = new Results(view);
+
+  document.addEventListener('change', ({target}) => {
+    const {name, value} = target;
+    switch (name) {
+      case 'failureOnly':
+      case 'showData':
+      case 'showStack':
+        applySwitch(target);
+        break;
+      case 'theme':
+        keep(themeKey, value);
+        if (value) document.documentElement.dataset.theme = value;
+        else delete document.documentElement.dataset.theme;
+        break;
+      case 'layout':
+        keep(layoutKey, value);
+        view.setLayout(value);
+        break;
+    }
+  });
+  document.addEventListener('submit', event => event.preventDefault());
+
+  fetch(new URL('../package.json', import.meta.url))
+    .then(response => response.json())
+    .then(({version}) => (document.querySelector('footer').textContent = 'tape6 ' + version));
 
   let textReporter = null;
   if (options.showLog) {
@@ -86,7 +106,8 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   const reportTo = event => {
-    if (textReporter) {
+    // the browser's console has what the tests print already
+    if (textReporter && event.type !== 'console') {
       try {
         textReporter.report(event);
       } catch (error) {
@@ -124,6 +145,8 @@ window.addEventListener('DOMContentLoaded', () => {
       response.ok ? response.json() : null
     );
     if (importmap) options.importmap = importmap;
+
+    results.expect(files);
 
     const reporter = getReporter(),
       worker = new TestWorker(reporter, parallel, options);

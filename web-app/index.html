@@ -3,89 +3,81 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Tape-six test runner</title>
+    <title>tape6</title>
     <link rel="icon" type="image/png" href="./favicon.png" />
     <link rel="icon" type="image/vnd.microsoft.icon" href="./favicon.ico" />
+    <script>
+      {
+        // before the first paint
+        const theme = localStorage.getItem('tape6.theme');
+        if (theme) document.documentElement.dataset.theme = theme;
+      }
+    </script>
     <link rel="stylesheet" href="./style.css" />
     <link rel="stylesheet" href="./tape6-donut.css" />
     <script type="module" src="./tape6-donut.js"></script>
     <link rel="stylesheet" href="./tape6-spinner.css" />
     <script type="module" src="./tape6-spinner.js"></script>
-    <link rel="stylesheet" href="./tape6-toggle.css" />
     <script type="module" src="./index.js"></script>
   </head>
-  <body class="tape6">
-    <div class="page-wrap">
-      <h1>Tape-six test runner</h1>
-      <div class="tile score">
-        <div class="text nothing">
-          <div class="message">Awaiting&hellip;</div>
-          <div class="result">No results</div>
-        </div>
-        <tape6-donut width="200" height="200"></tape6-donut>
-        <table class="legend">
-          <tbody>
-            <tr class="legend-tests">
-              <td><div>&nbsp;</div></td>
-              <td>Tests:</td>
-              <td class="value">0</td>
-            </tr>
-            <tr class="legend-asserts">
-              <td><div>&nbsp;</div></td>
-              <td>Asserts:</td>
-              <td class="value">0</td>
-            </tr>
-            <tr class="legend-success">
-              <td><div class="swatch success">&nbsp;</div></td>
-              <td>Pass:</td>
-              <td class="value">0</td>
-            </tr>
-            <tr class="legend-failure">
-              <td><div class="swatch failure">&nbsp;</div></td>
-              <td>Fail:</td>
-              <td class="value">0</td>
-            </tr>
-            <tr class="legend-skipped">
-              <td><div class="swatch skipped">&nbsp;</div></td>
-              <td>Skip:</td>
-              <td class="value">0</td>
-            </tr>
-            <tr class="legend-todo">
-              <td><div class="swatch todo">&nbsp;</div></td>
-              <td>Todo:</td>
-              <td class="value">0</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+  <body>
+    <header>
+      <h1>tape6</h1>
+      <form id="theme" autocomplete="off">
+        <fieldset class="choice">
+          <legend>Theme</legend>
+          <label><input type="radio" name="theme" value="" checked /><span>Auto</span></label>
+          <label><input type="radio" name="theme" value="light" /><span>Light</span></label>
+          <label><input type="radio" name="theme" value="dark" /><span>Dark</span></label>
+        </fieldset>
+      </form>
+    </header>
 
-      <form class="tile tools">
-        Show: &nbsp;&nbsp;<label class="tape6-toggle"
-          ><input type="checkbox" name="failed-only" value="0" /><span class="toggle"></span
-          >&nbsp;failed only</label
-        >
-        &nbsp;&nbsp;<label class="tape6-toggle"
-          ><input type="checkbox" name="show-data" value="0" /><span class="toggle"></span
-          >&nbsp;data</label
-        >
-        &nbsp;&nbsp;<label class="tape6-toggle"
-          ><input type="checkbox" name="show-stack" value="0" /><span class="toggle"></span
-          >&nbsp;stack</label
-        >
+    <main>
+      <section id="verdict">
+        <p class="text nothing"><strong>Awaiting&hellip;</strong><span>No results</span></p>
+        <tape6-donut width="140" height="140"></tape6-donut>
+        <dl>
+          <dt>Files</dt>
+          <dd data-total="files"></dd>
+          <dt>Tests</dt>
+          <dd data-total="tests"></dd>
+          <dt>Asserts</dt>
+          <dd data-total="asserts"></dd>
+          <dt>Fail</dt>
+          <dd data-total="failed"></dd>
+          <dt>Skip</dt>
+          <dd data-total="skipped"></dd>
+          <dt>Todo</dt>
+          <dd data-total="todo"></dd>
+          <dt>Time</dt>
+          <dd data-total="time"></dd>
+        </dl>
+      </section>
+
+      <form id="controls" autocomplete="off">
+        <fieldset class="choice">
+          <legend>Layout</legend>
+          <label
+            ><input type="radio" name="layout" value="" checked /><span>One column</span></label
+          >
+          <label><input type="radio" name="layout" value="side" /><span>Side by side</span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Show</legend>
+          <label><input type="checkbox" name="failureOnly" /> failed only</label>
+          <label><input type="checkbox" name="showData" /> data</label>
+          <label><input type="checkbox" name="showStack" /> stack</label>
+        </fieldset>
       </form>
 
-      <div class="tile report"></div>
+      <div id="panes">
+        <div id="list"></div>
+        <article id="detail" hidden></article>
+      </div>
+    </main>
 
-      <tape6-spinner depth="10"></tape6-spinner>
-    </div>
-    <div style="width: 0; height: 0; position: absolute; visibility: hidden">
-      <svg viewBox="0 0 250 250">
-        <defs>
-          <filter id="drop-shadow">
-            <feDropShadow dx="2" dy="2" stdDeviation="2" flood-color="black" flood-opacity="0.3" />
-          </filter>
-        </defs>
-      </svg>
-    </div>
+    <footer></footer>
+    <tape6-spinner depth="10"></tape6-spinner>
   </body>
 </html>

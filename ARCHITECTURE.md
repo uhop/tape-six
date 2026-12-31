@@ -86,7 +86,11 @@ web-app/              # Browser test UI application
 ├── index.html        # Main HTML page
 ├── index.js          # Web app entry point
 ├── results.js        # The record of a run: each file's state, counts, and events (no DOM)
-├── view.js           # Draws the record: the score card, the donut, the report
+├── view.js           # Draws the record: the verdict, the list of files, both layouts
+├── report.js         # Draws one file's report from its events
+├── compare.js        # Values as text, and the lines that differ (no DOM)
+├── console.js        # Reports what a test's frame prints
+├── dom.js            # Makes elements
 └── TestWorker.js     # Browser worker (uses iframe isolation)
 tests/                # Test files (test-*.js, test-*.mjs, test-*.cjs, test-*.ts)
 wiki/                 # GitHub wiki documentation (git submodule)
@@ -148,6 +152,11 @@ Hooks are scoped to their registration level:
 The web UI's page runs a `ProxyReporter` that hands its events to `web-app/results.js`. That record
 keeps what each file reported, and `web-app/view.js` draws the page from it. It copies the fields it
 keeps, since an event's own objects would hold its test's removed frame in memory.
+
+The page hooks the console of each frame before the frame's scripts run, and reports what they print
+as `console` events in the file's lane. A `srcdoc` frame calls `__tape6_pageConsole` itself, since
+WebKit gives it a window of its own when it loads. A browser driver defines no such function and
+reads the console by itself.
 
 All reporters implement `report(event, suppressStopTest = false)`. The method:
 

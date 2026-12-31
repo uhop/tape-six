@@ -1,15 +1,18 @@
 import test from '../index.js';
 import Results from '../web-app/results.js';
 
-const run = events => {
+const run = (events, expected) => {
   const added = [],
     updates = [],
+    drawn = [],
     results = new Results({
-      add: event => added.push(event),
+      draw: ({files}) => drawn.push([...files.keys()]),
+      add: (event, file) => added.push({...event, file: file?.name}),
       update: ({counts, isRunning}) => updates.push({...counts, isRunning})
     });
+  if (expected) results.expect(expected);
   events.forEach(event => results.report(event));
-  return {results, added, updates};
+  return {results, added, updates, drawn};
 };
 
 const file = (name, events, end) => [
@@ -51,10 +54,10 @@ test('the record of a run', async t => {
     t.deepEqual([...results.files.keys()], ['tests/a.js', 'tests/b.js']);
     t.equal(a.state, 'passed');
     t.equal(a.time, 5);
-    t.deepEqual(a.counts, {tests: 2, asserts: 2, failed: 0, skipped: 1, todo: 0});
+    t.deepEqual(a.counts, {tests: 1, asserts: 2, failed: 0, skipped: 1, todo: 0});
     t.equal(b.state, 'failed');
-    t.deepEqual(b.counts, {tests: 2, asserts: 2, failed: 1, skipped: 0, todo: 1});
-    t.deepEqual(results.counts, {tests: 4, asserts: 4, failed: 1, skipped: 1, todo: 1});
+    t.deepEqual(b.counts, {tests: 1, asserts: 2, failed: 1, skipped: 0, todo: 1});
+    t.deepEqual(results.counts, {tests: 2, asserts: 4, failed: 1, skipped: 1, todo: 1});
     t.deepEqual(
       b.events.map(event => event.state).filter(state => state),
       ['failed', 'failed'],
@@ -78,6 +81,43 @@ test('the record of a run', async t => {
     t.equal(updates[0].isRunning, true);
     t.equal(updates.at(-1).isRunning, false);
     t.equal(updates.at(-1).asserts, 1);
+  });
+
+  await t.test('knows the files before they run', t => {
+    const {results, drawn} = run(
+      file('tests/a.js', [{type: 'test', test: 1, name: 'one'}]).slice(0, -1),
+      ['tests/a.js', 'tests/b.js']
+    );
+    t.deepEqual(
+      [...results.files.values()].map(file => file.state),
+      ['running', 'waiting']
+    );
+    t.deepEqual(drawn, [['tests/a.js', 'tests/b.js']], 'the list is drawn once');
+    t.equal(results.ended, 0);
+
+    results.report({type: 'terminated', test: 0});
+    results.report({type: 'end', test: 0, name: ''});
+    t.deepEqual(
+      [...results.files.values()].map(file => file.state),
+      ['stopped', 'not run'],
+      'a run that ended has nothing waiting'
+    );
+  });
+
+  await t.test('keeps times and what a test prints', t => {
+    const {results, added} = run([
+      {type: 'test', test: 0, name: ''},
+      ...file('tests/a.js', [
+        {type: 'test', test: 1, name: 'one'},
+        {type: 'console', name: 'hello', data: {method: 'warn'}},
+        {type: 'end', test: 1, name: 'one', diffTime: 3}
+      ]),
+      {type: 'end', test: 0, name: '', diffTime: 9}
+    ]);
+    t.equal(results.time, 9);
+    t.equal(results.ended, 1);
+    t.deepEqual(added[2], {type: 'console', name: 'hello', method: 'warn', file: 'tests/a.js'});
+    t.equal(added[3].time, 3);
   });
 
   await t.test('keeps a failure that no file holds', t => {

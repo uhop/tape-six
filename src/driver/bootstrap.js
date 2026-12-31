@@ -31,10 +31,13 @@ export const testPageSrcdoc = (fileName, {id, flags = '', importmap = null} = {}
   'window.__tape6_flags = ' +
   JSON.stringify(flags) +
   ';' +
-  // the web UI defines this; a driver hears the page's errors by itself
+  // the web UI defines these two; a driver hears the page by itself
   'addEventListener("error", event => window.parent.__tape6_pageError?.(' +
   JSON.stringify(id) +
   ', event));' +
+  'window.parent.__tape6_pageConsole?.(' +
+  JSON.stringify(id) +
+  ', console);' +
   'const s = document.createElement("script");' +
   's.setAttribute("type", "module");' +
   's.src = "/' +

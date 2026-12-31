@@ -944,6 +944,9 @@ Append query parameters:
 http://localhost:3000/?flags=FO&par=3
 ```
 
+The page shows the expected and actual values of a failure unless `flags` has a lowercase `d`, and
+its stack with `S`. It reports what a test prints to the console unless `flags` has `C` or `H`.
+
 ### Browser automation
 
 For automated headless browser testing, use the dedicated packages:

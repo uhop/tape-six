@@ -1,4 +1,5 @@
 import EventServer from '../src/utils/EventServer.js';
+import {hookConsole} from './console.js';
 import {htmlTestUrl, iframeId, terminateMessage, testPageSrcdoc} from '../src/driver/bootstrap.js';
 
 export class TestWorker extends EventServer {
@@ -10,6 +11,8 @@ export class TestWorker extends EventServer {
     this.graceTimers = {};
     // file names of the pages that have reported nothing yet
     this.loading = new Map();
+    // what the pages printed before their first report, by id
+    this.printed = new Map();
 
     window.__tape6_reporter = (id, event) => {
       this.loading.delete(id);
@@ -28,6 +31,27 @@ export class TestWorker extends EventServer {
     };
     window.__tape6_pageError = (id, event) =>
       window.__tape6_error(id, event.error ?? event.message);
+    window.__tape6_pageConsole = (id, console) => {
+      if (this.options.noConsoleCapture || this.options.hideStreams) return;
+      hookConsole(console, (method, name) => {
+        if (!this.liveTasks.has(id)) return;
+        const event = {type: 'console', name, data: {method}},
+          printed = this.printed.get(id);
+        if (printed) {
+          printed.push(event);
+        } else {
+          this.report(id, event);
+        }
+      });
+    };
+  }
+  report(id, event) {
+    super.report(id, event);
+    // the file is open now, and holds what its page printed
+    const printed = this.printed.get(id);
+    if (!printed) return;
+    this.printed.delete(id);
+    for (const line of printed) super.report(id, line);
   }
   makeTask(fileName) {
     const id = String(++this.counter),
@@ -36,11 +60,13 @@ export class TestWorker extends EventServer {
     iframe.id = iframeId(id);
     iframe.className = 'test-iframe';
     this.loading.set(id, fileName);
+    this.printed.set(id, []);
     if (/\.html?$/i.test(fileName)) {
       iframe.src = htmlTestUrl(fileName, {id, flags});
       document.body.append(iframe);
-      // the page keeps the window its frame starts with, so this hears it load
+      // the page keeps the window its frame starts with, so these hear it load
       iframe.contentWindow.addEventListener('error', event => window.__tape6_pageError(id, event));
+      window.__tape6_pageConsole(id, iframe.contentWindow.console);
     } else {
       iframe.srcdoc = testPageSrcdoc(fileName, {id, flags, importmap: this.importmap});
       document.body.append(iframe);
@@ -69,6 +95,7 @@ export class TestWorker extends EventServer {
   }
   #removeIframe(id) {
     this.loading.delete(id);
+    this.printed.delete(id);
     const grace = this.graceTimers[id];
     if (grace) {
       clearTimeout(grace);
