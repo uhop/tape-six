@@ -14,6 +14,28 @@ class SpyReporter {
 
 const verdicts = reporter => reporter.reports.map(r => !!r.fail);
 
+for (const flags of ['g', 'y', 'gy']) {
+  test(`throws/rejects/resolves can reuse a /${flags} RegExp matcher`, async t => {
+    const reporter = new SpyReporter();
+    const sub = new Tester(0, reporter);
+    const regexp = new RegExp('boom', flags);
+    regexp.lastIndex = 2;
+    for (let i = 0; i < 2; ++i) {
+      sub.throws(() => {
+        throw new Error('boom');
+      }, regexp);
+      t.equal(regexp.lastIndex, 2);
+      await sub.rejects(Promise.reject(new Error('boom')), regexp);
+      t.equal(regexp.lastIndex, 2);
+      await sub.resolves(Promise.resolve('boom'), regexp);
+      t.equal(regexp.lastIndex, 2);
+      await sub.resolves(Promise.resolve('other'), regexp);
+      t.equal(regexp.lastIndex, 2);
+    }
+    t.deepEqual(verdicts(reporter), [false, false, false, true, false, false, false, true]);
+  });
+}
+
 class CustomError extends Error {
   constructor(msg, code) {
     super(msg);

@@ -157,3 +157,45 @@ test('doesNotMatch fails when the pattern matches', t => {
     [false, true]
   );
 });
+
+for (const flags of ['g', 'y', 'gy']) {
+  test(`string assertions can reuse a /${flags} RegExp without changing lastIndex`, t => {
+    for (const lastIndex of [0, 2]) {
+      const regexp = new RegExp('abc', flags);
+      regexp.lastIndex = lastIndex;
+      t.deepEqual(
+        verdicts(sub => {
+          for (let i = 0; i < 2; ++i) {
+            sub.matchString('abc', regexp);
+            t.equal(regexp.lastIndex, lastIndex, 'a match preserves the caller position');
+            sub.doesNotMatchString('abc', regexp);
+            t.equal(regexp.lastIndex, lastIndex, 'a negative assertion preserves it too');
+            sub.doesNotMatchString('xyz', regexp);
+            t.equal(regexp.lastIndex, lastIndex, 'a mismatch preserves it too');
+          }
+        }),
+        [false, true, false, false, true, false]
+      );
+    }
+  });
+}
+
+test('string assertions preserve sticky matching and restore lastIndex if exec throws', t => {
+  const regexp = /b/y;
+  regexp.lastIndex = 1;
+  t.deepEqual(
+    verdicts(sub => sub.matchString('ab', regexp)),
+    [true]
+  );
+  t.equal(regexp.lastIndex, 1);
+  const boom = new Error('exec failed');
+  regexp.exec = () => {
+    regexp.lastIndex = 7;
+    throw boom;
+  };
+  t.equal(
+    t.throws(() => verdicts(sub => sub.matchString('ab', regexp))),
+    boom
+  );
+  t.equal(regexp.lastIndex, 1);
+});

@@ -18,6 +18,17 @@ const isErrorClass = fn =>
 const equalOptions = {circular: true};
 const looseEqualOptions = {circular: true, loose: true};
 
+const testRegExp = (regexp, string) => {
+  if (!regexp.global && !regexp.sticky) return regexp.test(string);
+  const lastIndex = regexp.lastIndex;
+  regexp.lastIndex = 0;
+  try {
+    return regexp.test(string);
+  } finally {
+    regexp.lastIndex = lastIndex;
+  }
+};
+
 const applyMatcher = (actual, matcher) => {
   if (matcher === undefined) return true;
   if (typeof matcher === 'function') {
@@ -26,7 +37,7 @@ const applyMatcher = (actual, matcher) => {
   }
   if (matcher instanceof RegExp) {
     const str = actual instanceof Error ? actual.message : String(actual);
-    return matcher.test(str);
+    return testRegExp(matcher, str);
   }
   if (matcher !== null && typeof matcher === 'object') return match(actual, matcher);
   return actual === matcher;
@@ -350,7 +361,7 @@ export class Tester {
       marker: new Error(),
       time: this.timer.now(),
       operator: 'matchString',
-      fail: !regexp.test(string),
+      fail: !testRegExp(regexp, string),
       data: {
         expected: regexp,
         actual: string
@@ -368,7 +379,7 @@ export class Tester {
       marker: new Error(),
       time: this.timer.now(),
       operator: 'doesNotMatchString',
-      fail: regexp.test(string),
+      fail: testRegExp(regexp, string),
       data: {
         expected: regexp,
         actual: string
