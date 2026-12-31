@@ -328,7 +328,15 @@ window.addEventListener('DOMContentLoaded', () => {
       'a',
       {href: withFiles(withSide('', read().on), [name]), target: '_blank'},
       'Open this file alone'
-    )
+    ),
+    // its results go to the console of the browser
+    read().on !== 'server' &&
+      /\.html?$/i.test(name) &&
+      h(
+        'a',
+        {href: '/' + name.split('/').map(encodeURIComponent).join('/'), target: '_blank'},
+        'Open the page'
+      )
   ];
 
   fetch(new URL('../package.json', import.meta.url))

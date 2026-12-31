@@ -7,6 +7,7 @@ import {
   iframeId,
   supportedTestFileRe,
   terminateMessage,
+  testFrameStyle,
   testPageSrcdoc
 } from './bootstrap.js';
 
@@ -195,25 +196,27 @@ export class TestWorker extends EventServer {
     if (/\.html?$/i.test(fileName)) {
       const url = htmlTestUrl(fileName, {id, flags});
       await page.evaluate(
-        ({id, domId, url}) => {
+        ({id, domId, style, url}) => {
           const iframe = document.createElement('iframe');
           iframe.id = domId;
+          iframe.style.cssText = style;
           iframe.src = url;
           iframe.onerror = error => /** @type {*} */ (window).__tape6_error(id, error);
           document.body.append(iframe);
         },
-        {id, domId, url}
+        {id, domId, style: testFrameStyle, url}
       );
     } else {
       const srcdoc = testPageSrcdoc(fileName, {id, flags, importmap: this.options.importmap});
       await page.evaluate(
-        ({domId, srcdoc}) => {
+        ({domId, style, srcdoc}) => {
           const iframe = document.createElement('iframe');
           iframe.id = domId;
+          iframe.style.cssText = style;
           iframe.srcdoc = srcdoc;
           document.body.append(iframe);
         },
-        {domId, srcdoc}
+        {domId, style: testFrameStyle, srcdoc}
       );
     }
   }

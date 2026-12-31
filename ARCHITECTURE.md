@@ -164,6 +164,10 @@ to `web-app/results.js`. That record keeps the latest result of each file, and `
 draws the page from it. It copies the fields it keeps, since an event's own objects would hold its
 test's removed frame in memory.
 
+A test's frame has a window of 1280 by 720 (`testFrameStyle` in `src/driver/bootstrap.js`), here and
+in the drivers. It stays in view, transparent and drawn at a tenth of its size, because Firefox and
+WebKit give no animation frames to a frame that is off the screen, and WebKit stops its timers.
+
 The page hooks the console of each frame before the frame's scripts run, and reports what they print
 as `console` events in the file's lane. A `srcdoc` frame calls `__tape6_pageConsole` itself, since
 WebKit gives it a window of its own when it loads. A browser driver defines no such function and

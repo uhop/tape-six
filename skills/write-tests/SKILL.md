@@ -97,6 +97,7 @@ A test is worth keeping when it fails on wrong code. Check each test against the
 12. **Browser-specific tests** — if the project uses browser testing with `tape6-server`. See "Browser testing" in `TESTING.md`.
     - Browsers run `.js` and `.mjs` only — no TypeScript, no CommonJS.
     - Browsers can also run `.html` shim files (with inline importmap and `<script type="module">`).
+    - A test page has a window of 1280 by 720 CSS pixels, whatever the size of the browser.
     - A JS test file runs in a `srcdoc` frame whose address is `about:srcdoc`, so code under test that calls `history.replaceState` or `history.pushState` throws there. Test such a page from an `.html` test file, which loads by its real URL.
     - Place browser-only files in `tests/browser/` and add patterns to `"browser"` in the `tape6` config.
     - Run: `npx tape6-server --trace`, then open `http://localhost:3000`. Use `?q=<glob>` to filter, `?flags=FO` and `?par=N` to control output and parallelism.

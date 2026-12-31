@@ -161,6 +161,26 @@ test('the page has two layouts, and picks a file by its address', {timeout: 2000
   })
 );
 
+test('a test page has a window of an ordinary size', {timeout: 20000}, async t => {
+  const {verdict, row, openFile} = await openFiles('web-app/window.js', 'web-app/window.html'),
+    getLinks = async file => {
+      await openFile(file);
+      return Object.fromEntries(
+        [...row(file).querySelectorAll('.links a')].map(link => [
+          link.textContent,
+          link.getAttribute('href')
+        ])
+      );
+    };
+  t.equal(verdict, 'success');
+  t.equal(
+    (await getLinks('web-app/window.html'))['Open the page'],
+    '/' + dir + 'web-app/window.html',
+    'the page itself'
+  );
+  t.notOk('Open the page' in (await getLinks('web-app/window.js')), 'a script has no page');
+});
+
 test('an address opens its file', {timeout: 20000}, t =>
   keepSettings(async () => {
     const passes = 'web-app/prints.js',

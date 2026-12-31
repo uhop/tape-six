@@ -1,6 +1,12 @@
 import EventServer from '../src/utils/EventServer.js';
 import {hookConsole} from './console.js';
-import {htmlTestUrl, iframeId, terminateMessage, testPageSrcdoc} from '../src/driver/bootstrap.js';
+import {
+  htmlTestUrl,
+  iframeId,
+  terminateMessage,
+  testFrameStyle,
+  testPageSrcdoc
+} from '../src/driver/bootstrap.js';
 
 // ids are unique on the page: a frame of an earlier run can still report
 let counter = 0;
@@ -63,6 +69,7 @@ export class TestWorker extends EventServer {
       iframe = document.createElement('iframe');
     iframe.id = iframeId(id);
     iframe.className = 'test-iframe';
+    iframe.style.cssText = testFrameStyle;
     this.ids.add(id);
     this.loading.set(id, fileName);
     this.printed.set(id, []);

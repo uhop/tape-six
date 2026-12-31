@@ -968,6 +968,9 @@ the command line.
 - Browsers cannot run TypeScript files directly — only `.js` and `.mjs`.
 - Browsers cannot run CommonJS (`.cjs`) files.
 - Browsers can run HTML shim files in addition to JS files.
+- A test page has a window of 1280 by 720 CSS pixels in the web UI and with the browser drivers,
+  whatever the size of the browser. A page that you open by its own address has the browser's
+  window.
 - A JS test file runs in a `srcdoc` frame whose address is `about:srcdoc`, so code under test that
   calls `history.replaceState` or `history.pushState` throws a `SecurityError` there. Test such a
   page from an HTML test file, which loads by its real URL. If the page rewrites its address, copy

@@ -1,5 +1,6 @@
 import test from '../../index.js';
 import DriverTestWorker from '../../src/driver/TestWorker.js';
+import {testFrameStyle} from '../../src/driver/bootstrap.js';
 
 const tick = (ms = 5) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -94,6 +95,7 @@ test('a task runs to completion through the fake driver', async t => {
   const iframeArg = page.log.find(([kind, arg]) => kind === 'evaluate' && arg?.srcdoc)?.[1];
   t.ok(iframeArg, 'the test iframe was injected');
   t.equal(iframeArg.domId, 'test-iframe-1');
+  t.equal(iframeArg.style, testFrameStyle);
   t.matchString(iframeArg.srcdoc, /window\.__tape6_id = "1";/);
 
   page.exposed.__tape6_driverReport('1', {type: 'test', test: 0, name: 'suite'});

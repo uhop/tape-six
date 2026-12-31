@@ -380,7 +380,7 @@ Configured via environment variables: `HOST` (default: localhost), `PORT` (defau
 `SERVER_ROOT` (default: cwd), `WEBAPP_PATH`, `TAPE6_ALLOWED_HOSTS` (more names of the server: a request by a name that isn't `localhost`, `HOST`, an IP address, dotless, or under `.localhost`, `.local`, `.lan`, `.internal`, `.home.arpa` gets 403), `TAPE6_PROTOCOL` (`h1`/`h2`),
 `TAPE6_CERT`/`TAPE6_KEY` (TLS cert/key paths for h2; auto-generates a self-signed cert via
 openssl when omitted).
-Navigate to `http://localhost:3000` for the web UI.
+Navigate to `http://localhost:3000` for the web UI. A test page has a window of 1280 by 720 CSS pixels there and with the browser drivers; one opened by its own address, such as `http://localhost:3000/tests/test-a.html`, has the browser's window and prints its results to the browser's console.
 
 It keeps the latest result of each test file in each browser and runtime that ran it from the page, browsers on other machines included. `GET /--results` returns `{code, results: [{environment, file, name, version, system, state, counts, time, date, code}]}`; a result whose `code` differs from the top one is of other code than the project has now. `GET /--results/ENVIRONMENT/FILE` (such as `safari-ipados`, and the file's path percent-encoded) returns the file's events: assertions with `fail`, `expected`, `actual`, `at`, and `stack`, and console output. On disk they are in `node_modules/.cache/tape6/results/`.
 

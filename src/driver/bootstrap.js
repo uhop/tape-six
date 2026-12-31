@@ -8,6 +8,12 @@ export const supportedTestFileRe = /\.(?:js|mjs|htm|html)$/i;
 
 export const iframeId = id => 'test-iframe-' + id;
 
+// Browsers stop the timers and the animation of a frame that is off the screen, so this one is in
+// view, under the page. It is drawn small, for all of it to be in view in a narrow window too.
+export const testFrameStyle =
+  'position: fixed; top: 0; left: 0; width: 1280px; height: 720px; border: 0;' +
+  'transform: scale(0.1); transform-origin: 0 0; z-index: -1; opacity: 0; pointer-events: none;';
+
 export const terminateMessage = reason => ({type: 'tape6-terminate', reason});
 
 export const htmlTestUrl = (fileName, {id, flags = ''} = {}) => {

@@ -10,6 +10,9 @@ export const supportedTestFileRe: RegExp;
 /** DOM id of the iframe hosting task `id`: `test-iframe-<id>`. */
 export function iframeId(id: string): string;
 
+/** The style of that iframe: a window of 1280 by 720, in view of the browser and not of a person. */
+export const testFrameStyle: string;
+
 /** The cooperative-drain message posted into a running test's iframe. */
 export function terminateMessage(reason: string): {type: 'tape6-terminate'; reason: string};
 

@@ -4,6 +4,7 @@ import {
   iframeId,
   supportedTestFileRe,
   terminateMessage,
+  testFrameStyle,
   testPageSrcdoc
 } from '../src/driver/bootstrap.js';
 
@@ -19,6 +20,11 @@ test('supportedTestFileRe gates browser-runnable files', t => {
 test('iframeId and terminateMessage shapes', t => {
   t.equal(iframeId('7'), 'test-iframe-7');
   t.deepEqual(terminateMessage('failOnce'), {type: 'tape6-terminate', reason: 'failOnce'});
+});
+
+test('testFrameStyle gives a test page an ordinary window', t => {
+  t.matchString(testFrameStyle, /\bwidth: 1280px;/);
+  t.matchString(testFrameStyle, /\bheight: 720px;/);
 });
 
 test('htmlTestUrl carries id, file name, and flags', t => {

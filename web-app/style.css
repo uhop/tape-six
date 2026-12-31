@@ -671,8 +671,6 @@ tape6-spinner {
 /* a test sees the system's scheme, never the one chosen for this page */
 
 .test-iframe {
-  width: 1px;
-  height: 1px;
   color-scheme: light dark;
 }
 
