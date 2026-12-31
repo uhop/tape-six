@@ -69,6 +69,17 @@ test('assertion signatures', t => {
   t.matchString('hello', /ell/, 'msg');
   t.doesNotMatchString('hello', /xyz/);
   t.doesNotMatchString('hello', /xyz/, 'msg');
+  t.matchString(new String('hello'), /ell/);
+  t.doesNotMatchString(new String('hello'), /xyz/);
+  const hasEll = {test: (string: string) => string.includes('ell')};
+  t.matchString('hello', hasEll);
+  t.doesNotMatchString('xyz', hasEll);
+  // @ts-expect-error -- a pattern as a string has no test method
+  t.throws(() => t.matchString('hello', 'ell'), TypeError);
+  // @ts-expect-error -- any other value is converted explicitly
+  t.throws(() => t.matchString(new URL('http://localhost/'), /localhost/), TypeError);
+  // @ts-expect-error -- any other value is converted explicitly
+  t.throws(() => t.doesNotMatchString(123, /xyz/), TypeError);
 
   // match / doesNotMatch (structural)
   t.match({a: 1, b: 2}, {a: 1});

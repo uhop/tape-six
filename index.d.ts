@@ -14,6 +14,14 @@ export type AssertionMatcher =
   (new (...args: any[]) => Error) | RegExp | ((value: unknown) => boolean) | object | null;
 
 /**
+ * What `matchString` and `doesNotMatchString` test a string with: a `RegExp`, an `RE2` instance,
+ * or any other object with a `test` method.
+ */
+export declare interface StringMatcher {
+  test(string: string): boolean;
+}
+
+/**
  * Test options
  */
 export declare interface TestOptions {
@@ -562,19 +570,19 @@ export declare interface Tester {
 
   /**
    * Asserts that `string` matches the regular expression `regexp`.
-   * @param string - The string to test
-   * @param regexp - The regular expression to test against
+   * @param string - The string to test. Any other value throws: convert it with `String(value)`
+   * @param regexp - The regular expression to test against, or any object with a `test` method
    * @param message - Optional message to display if the assertion fails
    */
-  matchString(string: string, regexp: RegExp, message?: string): void;
+  matchString(string: string | String, regexp: StringMatcher, message?: string): void;
 
   /**
    * Asserts that `string` does not match the regular expression `regexp`.
-   * @param string - The string to test
-   * @param regexp - The regular expression to test against
+   * @param string - The string to test. Any other value throws: convert it with `String(value)`
+   * @param regexp - The regular expression to test against, or any object with a `test` method
    * @param message - Optional message to display if the assertion fails
    */
-  doesNotMatchString(string: string, regexp: RegExp, message?: string): void;
+  doesNotMatchString(string: string | String, regexp: StringMatcher, message?: string): void;
 
   /**
    * Asserts that `actual` matches `expected`. This is a structural object comparison: every key

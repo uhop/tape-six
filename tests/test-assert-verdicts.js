@@ -148,6 +148,42 @@ test('matchString and doesNotMatchString test the string against the RegExp', t 
   );
 });
 
+test('matchString and doesNotMatchString take a String object and refuse any other value', t => {
+  t.deepEqual(
+    verdicts(sub => {
+      sub.matchString(new String('abc'), /b/);
+      sub.matchString(new String('abc'), /x/);
+      sub.doesNotMatchString(new String('abc'), /x/);
+      sub.doesNotMatchString(new String('abc'), /b/);
+    }),
+    [false, true, false, true]
+  );
+  const others = [undefined, null, 123, ['abc'], {toString: () => 'abc'}, new URL('http://abc/')];
+  for (const value of others) {
+    const label = Object.prototype.toString.call(value);
+    t.throws(() => verdicts(sub => sub.matchString(value, /abc/)), TypeError, label);
+    t.throws(() => verdicts(sub => sub.doesNotMatchString(value, /x/)), TypeError, label);
+  }
+});
+
+test('matchString and doesNotMatchString take any object with a test method', t => {
+  const hasB = {test: string => string.includes('b')};
+  t.deepEqual(
+    verdicts(sub => {
+      sub.matchString('abc', hasB);
+      sub.matchString('xyz', hasB);
+      sub.doesNotMatchString('xyz', hasB);
+      sub.doesNotMatchString('abc', hasB);
+    }),
+    [false, true, false, true]
+  );
+  for (const value of [undefined, null, 'b', {}, () => true]) {
+    const label = String(value);
+    t.throws(() => verdicts(sub => sub.matchString('abc', value)), TypeError, label);
+    t.throws(() => verdicts(sub => sub.doesNotMatchString('xyz', value)), TypeError, label);
+  }
+});
+
 test('doesNotMatch fails when the pattern matches', t => {
   t.deepEqual(
     verdicts(sub => {

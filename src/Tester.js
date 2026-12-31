@@ -15,6 +15,8 @@ const isErrorClass = fn =>
 
 // tape-six compares by value, not by strict structure: circular: true picks
 // deep6's cheapest value-preserving mode (bisimulation); 'graph' is out.
+const isString = value => typeof value == 'string' || value instanceof String;
+
 const equalOptions = {circular: true};
 const looseEqualOptions = {circular: true, loose: true};
 
@@ -341,7 +343,7 @@ export class Tester {
   }
 
   matchString(string, regexp, msg) {
-    if (typeof string != 'string') throw new TypeError('the first argument should be a string');
+    if (!isString(string)) throw new TypeError('the first argument should be a string');
     if (!regexp || typeof regexp != 'object' || typeof regexp.test != 'function')
       throw new TypeError('the second argument should be a regular expression object');
     this.reporter.report({
@@ -359,7 +361,7 @@ export class Tester {
   }
 
   doesNotMatchString(string, regexp, msg) {
-    if (typeof string != 'string') throw new TypeError('the first argument should be a string');
+    if (!isString(string)) throw new TypeError('the first argument should be a string');
     if (!regexp || typeof regexp != 'object' || typeof regexp.test != 'function')
       throw new TypeError('the second argument should be a regular expression object');
     this.reporter.report({
