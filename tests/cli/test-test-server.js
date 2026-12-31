@@ -1,3 +1,5 @@
+import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -46,6 +48,63 @@ test('test server: statics + control endpoints', async t => {
   } finally {
     await ts.close();
   }
+});
+
+test('test server: /--files describes the project', async t => {
+  const describe = async files => {
+    const folder = await mkdtemp(path.join(tmpdir(), 'tape6-files-'));
+    try {
+      await mkdir(path.join(folder, 'tests'));
+      for (const [name, text] of Object.entries(files)) {
+        await writeFile(path.join(folder, name), text);
+      }
+      return await withTestServer({rootFolder: folder}, async base => {
+        const response = await fetch(base + '/--files');
+        return {folder, status: response.status, answer: await response.json()};
+      });
+    } finally {
+      await rm(folder, {recursive: true, force: true});
+    }
+  };
+  const tests = {'tests/test-a.js': '', 'tests/test-b.js': '', 'tests/page.html': ''};
+
+  const {answer} = await describe({
+    ...tests,
+    'package.json': JSON.stringify({
+      name: 'my-project',
+      tape6: {
+        tests: '/tests/test-*.js',
+        browser: '/tests/*.html',
+        node: '/tests/test-a.js',
+        cli: '/tests/test-a.js',
+        dom: ['/tests/test-b.js'],
+        wrong: ['/tests/missing.js'],
+        importmap: {imports: {}}
+      }
+    })
+  });
+  t.deepEqual(answer, {
+    project: 'my-project',
+    browser: {
+      files: ['tests/page.html', 'tests/test-a.js', 'tests/test-b.js'],
+      groups: {
+        '@tests': ['tests/test-a.js', 'tests/test-b.js'],
+        '@browser': ['tests/page.html'],
+        '@dom': ['tests/test-b.js'],
+        '@wrong': []
+      }
+    }
+  });
+
+  const bare = await describe(tests);
+  t.equal(bare.answer.project, path.basename(bare.folder), 'with no package.json, the folder');
+
+  const wrong = await describe({
+    ...tests,
+    'package.json': JSON.stringify({tape6: {tests: ['/tests/missing.js']}})
+  });
+  t.equal(wrong.status, 400);
+  t.matchString(wrong.answer.error.message, /missing\.js/);
 });
 
 test('test server: a second close() waits for the server to close', async t => {

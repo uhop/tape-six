@@ -1,6 +1,13 @@
+import {promises as fsp} from 'node:fs';
 import path from 'node:path';
 
-import {FileListError, getConfig, resolvePatterns, resolveTests} from '../utils/config.js';
+import {
+  FileListError,
+  getConfig,
+  listFiles,
+  resolvePatterns,
+  resolveTests
+} from '../utils/config.js';
 
 const toPosix = files =>
   path.sep === path.win32.sep
@@ -12,23 +19,50 @@ const readOnly = handler => request =>
     ? handler(request)
     : new Response(null, {status: 405, headers: {allow: 'GET, HEAD'}});
 
-const respondWithFiles = async files => {
+const respondWithFiles = async answer => {
   try {
-    return Response.json(toPosix(await files));
+    return Response.json(await answer);
   } catch (error) {
     if (!(error instanceof FileListError)) throw error;
     return Response.json({error: {message: error.message}}, {status: 400});
   }
 };
 
+const getProjectName = async rootFolder => {
+  try {
+    const {name} = JSON.parse(await fsp.readFile(path.join(rootFolder, 'package.json')));
+    if (name) return name;
+  } catch {
+    // a project needs no package.json
+  }
+  return path.basename(rootFolder);
+};
+
+const describeProject = async rootFolder => {
+  const {files, groups} = await listFiles(rootFolder, 'browser');
+  for (const name in groups) groups[name] = toPosix(groups[name]);
+  return {
+    project: await getProjectName(rootFolder),
+    browser: {files: toPosix(files), groups}
+  };
+};
+
 export const createControl = ({rootFolder, registry, remotePlugins = true}) => {
   const endpoints = new Map([
-    ['/--tests', readOnly(() => respondWithFiles(resolveTests(rootFolder, 'browser')))],
+    ['/--files', readOnly(() => respondWithFiles(describeProject(rootFolder)))],
+    [
+      '/--tests',
+      readOnly(() => respondWithFiles(resolveTests(rootFolder, 'browser').then(toPosix)))
+    ],
     [
       '/--patterns',
       readOnly(request =>
         respondWithFiles(
-          resolvePatterns(rootFolder, new URL(request.url).searchParams.getAll('q'), 'browser')
+          resolvePatterns(
+            rootFolder,
+            new URL(request.url).searchParams.getAll('q'),
+            'browser'
+          ).then(toPosix)
         )
       )
     ],

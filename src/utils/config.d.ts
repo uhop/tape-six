@@ -74,6 +74,15 @@ export const resolveTests: (
   traceFn?: (msg: string) => void
 ) => Promise<string[]>;
 
+/**
+ * The usual files of `type`, and the groups that a run of it can name, `@dom`, each with its files.
+ * The groups of the other runtimes are left out, and a group whose list is wrong has no files.
+ */
+export const listFiles: (
+  rootFolder: string,
+  type?: string
+) => Promise<{files: string[]; groups: Record<string, string[]>}>;
+
 export type RuntimeName = 'node' | 'bun' | 'deno' | 'browser' | 'unknown';
 
 /** The detected runtime and its env-var accessor (returns `undefined` in browsers). */

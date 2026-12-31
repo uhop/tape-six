@@ -477,3 +477,29 @@ test('control channel: graceTimeout comes from options with a 5s default', t => 
     'graceTimeout taken from options'
   );
 });
+
+test('control channel: stop() ends the run early', {timeout: 5000}, async t => {
+  const w = new FakeWorker(makeReporter(), 2, {}),
+    done = new Promise(resolve => (w.done = resolve));
+  w.execute(['a.js', 'b.js', 'c.js', 'd.js']);
+  w.stop();
+  t.deepEqual(
+    w.destroyed.map(({id}) => id),
+    ['1', '2'],
+    'the files that run are asked to stop'
+  );
+  w.close('1');
+  w.close('2');
+  await done;
+  t.equal(w.made.length, 2, 'no other file starts');
+});
+
+test('control channel: a stop reaches a file that has left the queue', {timeout: 5000}, async t => {
+  const w = new FakeWorker(makeReporter(), 1, {}),
+    done = new Promise(resolve => (w.done = resolve));
+  w.execute(['a.js', 'b.js']);
+  w.close('1');
+  w.stop();
+  await done;
+  t.equal(w.made.length, 1, 'it does not start');
+});

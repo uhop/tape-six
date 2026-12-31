@@ -133,6 +133,8 @@ export class EventServer {
   createTask(fileName: string): void;
   /** `createTask` every file. */
   execute(files: string[]): void;
+  /** End the run early: drain the files that run, and start no other. */
+  stop(): void;
 
   /**
    * Transport hook: start a worker for `fileName` and return its task id.

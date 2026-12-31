@@ -9,26 +9,44 @@ const openFrame = src => {
   return iframe;
 };
 
-// opens the page itself, and waits for its verdict
-const openPage = async (...files) => {
-  const iframe = openFrame('/web-app/?' + files.map(file => 'q=/' + dir + file).join('&')),
-    verdict = await new Promise(resolve => {
-      iframe.contentWindow.__tape6_reportResults = resolve;
-    }),
-    page = iframe.contentDocument,
-    text = selector => page.querySelector(selector).textContent,
-    total = name => text(`#verdict [data-total='${name}']`);
-  return {verdict, text, total, page, window: iframe.contentWindow};
-};
-
 const heard = (target, type) =>
   new Promise(resolve => target.addEventListener(type, resolve, {once: true}));
 
-const openFile = page => {
-  const file = page.querySelector('.file'),
-    opened = heard(file, 'toggle');
-  file.querySelector('summary').click();
-  return opened;
+// what a person can do on the page, and what it shows; `ended` resolves to the verdict of a run
+const openPage = async (search, {isRunning = true} = {}) => {
+  const iframe = openFrame('/web-app/' + search),
+    window = iframe.contentWindow,
+    nextVerdict = () => new Promise(resolve => (window.__tape6_reportResults = resolve)),
+    verdict = isRunning ? await nextVerdict() : await heard(iframe, 'load').then(() => null),
+    page = iframe.contentDocument,
+    text = selector => page.querySelector(selector).textContent,
+    row = file => page.querySelector(`[data-file="${dir + file}"]`);
+  return {
+    verdict,
+    page,
+    window,
+    text,
+    row,
+    total: name => text(`#verdict [data-total='${name}']`),
+    state: file => row(file).className.replace(/^file /, ''),
+    press: selector => page.querySelector(selector).click(),
+    run: selector => {
+      const ended = nextVerdict();
+      page.querySelector(selector).click();
+      return ended;
+    },
+    openFile: file => {
+      const opened = heard(row(file), 'toggle');
+      row(file).querySelector('summary').click();
+      return opened;
+    }
+  };
+};
+
+const openFiles = (...files) => openPage('?' + files.map(file => 'q=/' + dir + file).join('&'));
+
+const until = async condition => {
+  while (!condition()) await new Promise(resolve => setTimeout(resolve, 20));
 };
 
 // the page keeps its settings where the page that runs this test may keep its own
@@ -63,69 +81,81 @@ test('a hung file ends its run', {timeout: 20000}, async t => {
   );
 });
 
-test('the page shows why a run bailed out', {timeout: 20000}, async t => {
-  const {verdict, text} = await keepSettings(() => openPage('web-app/bails-out.js'));
-  t.equal(verdict, 'failure');
-  t.equal(text('.report .bail-out'), 'Bail out! no database');
-  t.equal(text('#verdict strong'), 'Need some work');
-  t.equal(text('.file small'), 'bailed out');
-});
+test('the page shows why a run bailed out', {timeout: 20000}, t =>
+  keepSettings(async () => {
+    const {verdict, text, row} = await openFiles('web-app/bails-out.js');
+    t.equal(verdict, 'failure');
+    t.equal(text('.report .bail-out'), 'Bail out! no database');
+    t.equal(text('#verdict strong'), 'Need some work');
+    t.equal(row('web-app/bails-out.js').querySelector('small').textContent, 'bailed out');
+  })
+);
 
-test('the page counts and shows a thrown AssertionError', {timeout: 20000}, async t => {
-  const {verdict, text, total, page} = await keepSettings(() =>
-    openPage('web-app/assertion-error.js')
-  );
-  t.equal(verdict, 'failure');
-  t.equal(text('#verdict strong'), 'Need some work');
-  t.equal(total('failed'), '1');
-  t.matchString(text('.report .failure'), /expected 1 to equal 2/);
-  t.equal(text('.report .failure del'), '- 2\n');
-  t.equal(text('.report .failure ins'), '+ 1\n');
-
-  const isShown = selector => page.querySelector(selector).getClientRects().length > 0,
-    press = name => page.querySelector(`[name='${name}']`).click();
-  t.deepEqual(['.values', '.stack', 'li.passed'].map(isShown), [true, false, true]);
-  ['showData', 'showStack', 'failureOnly'].forEach(press);
-  t.deepEqual(['.values', '.stack', 'li.passed'].map(isShown), [false, true, false], 'switched');
-});
-
-test('the page shows what a test prints', {timeout: 20000}, async t => {
-  for (const name of ['prints.js', 'prints.html']) {
-    const {verdict, page} = await keepSettings(() => openPage('web-app/' + name));
-    t.equal(verdict, 'success', name);
-    await openFile(page);
-    t.deepEqual(
-      [...page.querySelectorAll('.report .name, .report .console')].map(node => node.textContent),
-      ['log: at load', 'prints', 'before', 'warn: 1 of 2 {"a":1}', 'after'],
-      name + ': in order, with the values filled in'
+test('the page counts and shows a thrown AssertionError', {timeout: 20000}, t =>
+  keepSettings(async () => {
+    const {verdict, text, total, page, press, window} = await openFiles(
+      'web-app/assertion-error.js'
     );
-  }
-});
+    t.equal(verdict, 'failure');
+    t.equal(text('#verdict strong'), 'Need some work');
+    t.equal(total('failed'), '1');
+    t.matchString(text('.report .failure'), /expected 1 to equal 2/);
+    t.equal(text('.report .failure del'), '- 2\n');
+    t.equal(text('.report .failure ins'), '+ 1\n');
+
+    const isShown = selector => page.querySelector(selector).getClientRects().length > 0,
+      pressAll = () =>
+        ['showData', 'showStack', 'failureOnly'].forEach(name => press(`[name='${name}']`)),
+      {search} = window.location;
+    t.deepEqual(['.values', '.stack', 'li.passed'].map(isShown), [true, false, true]);
+    pressAll();
+    t.deepEqual(['.values', '.stack', 'li.passed'].map(isShown), [false, true, false], 'switched');
+    t.equal(window.location.search, search + '&flags=dSF', 'the address follows');
+    pressAll();
+    t.equal(window.location.search, search);
+  })
+);
+
+test('the page shows what a test prints', {timeout: 20000}, t =>
+  keepSettings(async () => {
+    for (const name of ['web-app/prints.js', 'web-app/prints.html']) {
+      const {verdict, page, openFile} = await openFiles(name);
+      t.equal(verdict, 'success', name);
+      await openFile(name);
+      t.deepEqual(
+        [...page.querySelectorAll('.report .name, .report .console')].map(node => node.textContent),
+        ['log: at load', 'prints', 'before', 'warn: 1 of 2 {"a":1}', 'after'],
+        name + ': in order, with the values filled in'
+      );
+    }
+  })
+);
 
 test('the page has two layouts, and picks a file by its address', {timeout: 20000}, t =>
   keepSettings(async () => {
-    const files = ['web-app/prints.js', 'web-app/assertion-error.js'],
-      {page, text, window} = await openPage(...files),
-      choose = name => page.querySelector(`[name='layout'][value='${name}']`).click();
+    const passes = 'web-app/prints.js',
+      fails = 'web-app/assertion-error.js',
+      {page, text, window, press, row} = await openFiles(passes, fails),
+      choose = name => press(`[name='layout'][value='${name}']`);
     t.deepEqual(
-      [...page.querySelectorAll('.file')].map(node => node.open),
+      [passes, fails].map(name => row(name).open),
       [false, true],
       'a failed file opens by itself'
     );
 
     choose('side');
     t.equal(localStorage.getItem('tape6.layout'), 'side');
-    t.equal(text('#detail h2'), dir + files[1], 'the failed file comes first');
+    t.equal(text('#detail h2'), dir + fails, 'the failed file comes first');
 
     const picked = heard(window, 'hashchange');
-    window.location.hash = dir + files[0];
+    window.location.hash = dir + passes;
     await picked;
-    t.equal(text('#detail h2'), dir + files[0]);
+    t.equal(text('#detail h2'), dir + passes);
     t.equal(page.querySelectorAll('[aria-current]').length, 1);
 
     choose('');
     t.equal(localStorage.getItem('tape6.layout'), null);
-    t.ok(page.querySelector('.file').open, 'the picked file stays open');
+    t.ok(row(passes).open, 'the picked file stays open');
     t.equal(page.querySelector('#detail').hidden, true);
   })
 );
@@ -135,17 +165,100 @@ test('the theme changes the page alone', {timeout: 20000}, t =>
     const isDark = '(prefers-color-scheme: dark)',
       theme = matchMedia(isDark).matches ? 'light' : 'dark';
     localStorage.setItem('tape6.theme', theme);
-    const {page, text} = await openPage('web-app/scheme.js');
+    const {page, text, press, openFile} = await openFiles('web-app/scheme.js');
     t.equal(page.documentElement.dataset.theme, theme, 'kept from the last time');
-    await openFile(page);
+    await openFile('web-app/scheme.js');
     t.equal(
       text('.report .comment'),
       matchMedia(isDark).matches ? 'dark' : 'light',
       'a test sees the scheme of the system'
     );
 
-    page.querySelector("[name='theme'][value='']").click();
+    press("[name='theme'][value='']");
     t.equal(page.documentElement.dataset.theme, undefined);
     t.equal(localStorage.getItem('tape6.theme'), null);
+  })
+);
+
+test('files are selected first, and run on demand', {timeout: 20000}, t =>
+  keepSettings(async () => {
+    const {page, text, window, press} = await openPage('?view=files', {
+        isRunning: false
+      }),
+      button = name => page.querySelector(`#controls [name='${name}']`),
+      tick = entry => press(`[name='q'][value='${entry}']`);
+    await until(() => !button('run').disabled);
+    t.equal(text('h1'), 'tape-six', "the project's name");
+    t.equal(text('#verdict strong'), 'Nothing has run');
+    t.matchString(button('run').textContent, /^Run all \d+ files$/);
+    t.deepEqual(
+      [...page.querySelectorAll('#groups input')].map(node => node.value),
+      ['@tests', '@browser']
+    );
+
+    const files = ['tests/test-sample.js', 'tests/test-deep-equal.js'];
+    files.forEach(tick);
+    await until(() => button('run').textContent === 'Run 2 files');
+    t.equal(window.location.search, '?view=files&q=' + files.join('&q='));
+    tick(files[1]);
+    await until(() => button('run').textContent === 'Run 1 file');
+    press("[name='clear']");
+    await until(() => button('run').textContent.startsWith('Run all'));
+    t.equal(window.location.search, '?view=files');
+
+    const search = page.querySelector("[type='search']");
+    search.value = 'DEEP';
+    search.dispatchEvent(new window.Event('input', {bubbles: true}));
+    t.deepEqual(
+      [...page.querySelectorAll('.file')]
+        .filter(node => node.getClientRects().length)
+        .map(node => node.dataset.file),
+      [files[1]],
+      'a part of a name finds its file'
+    );
+    t.equal(text('#verdict strong'), 'Nothing has run', 'nothing has started by itself');
+  })
+);
+
+test('failed files run again, and a run can be stopped', {timeout: 30000}, t =>
+  keepSettings(async () => {
+    const fickle = 'web-app/fails-once.js',
+      passes = 'web-app/prints.js',
+      waits = 'web-app/waits.js',
+      {verdict, page, total, run, state, row} = await openFiles(fickle, passes),
+      button = name => page.querySelector(`#controls [name='${name}']`);
+    t.equal(verdict, 'failure');
+    t.deepEqual([fickle, passes].map(state), ['failed', 'passed']);
+    t.equal(button('failed').textContent, 'Run failed (1)');
+    const asserts = total('asserts');
+
+    t.equal(await run("#controls [name='failed']"), 'success');
+    t.deepEqual([fickle, passes].map(state), ['passed', 'passed']);
+    t.equal(total('asserts'), asserts, 'the other file keeps its result');
+    t.equal(total('failed'), '0');
+    t.equal(button('failed').disabled, true);
+    t.notOk(row(fickle).querySelector('.failure'), 'the open report is of the last run');
+
+    const selected = await openFiles(waits, fickle),
+      ended = selected.run("#controls [name='run']");
+    await until(() => selected.state(waits) === 'running');
+    t.equal(selected.state(fickle), 'waiting');
+    selected.press("#controls [name='stop']");
+    t.equal(await ended, 'failure', 'a stopped run is no success');
+    t.deepEqual(
+      [waits, fickle].map(selected.state),
+      ['stopped', 'failed'],
+      'a file that did not start shows what it showed before'
+    );
+  })
+);
+
+test('a wrong selection says what is wrong', {timeout: 20000}, t =>
+  keepSettings(async () => {
+    const {verdict, page, text} = await openPage('?q=tests/hoks.js');
+    t.equal(verdict, 'failure');
+    t.matchString(text('#problem'), /tests\/hoks\.js: not found/);
+    t.equal(page.querySelector('#problem').hidden, false);
+    t.equal(page.querySelector("#controls [name='run']").disabled, true);
   })
 );

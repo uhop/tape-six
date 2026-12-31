@@ -75,6 +75,26 @@ legend {
 summary {
   cursor: pointer;
 }
+button {
+  font: inherit;
+  padding: 0.25em 0.8em;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 0.35em;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  border-color: var(--brand);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* over the display that a class sets */
+[hidden] {
+  display: none !important;
+}
 :focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
@@ -136,6 +156,7 @@ header {
 
 #verdict,
 #controls,
+#select,
 #panes,
 #loose {
   background: var(--tile);
@@ -165,16 +186,16 @@ header {
   font-size: 1.5rem;
   font-weight: normal;
 }
-#verdict .success {
+#verdict .text.success {
   background: darkgreen;
 }
-#verdict .failure {
+#verdict .text.failure {
   background: darkred;
 }
-#verdict .running {
+#verdict .text.running {
   background: #8a6100;
 }
-#verdict .nothing {
+#verdict .text.nothing {
   background: #66606a;
 }
 #verdict dl {
@@ -264,6 +285,37 @@ tape6-donut .ring.running {
   margin-right: 0;
 }
 
+#controls button {
+  background: #736; /* where light-dark() is not known */
+  background: light-dark(#fff, #2d2532);
+}
+#controls button[name='run'] {
+  font-weight: bold;
+}
+
+#problem {
+  margin: 0;
+  padding: 0.6rem 1.5rem;
+  white-space: pre-wrap;
+  color: var(--fail);
+  background: var(--fail-back);
+  border: 1px solid var(--line);
+  border-top: 0;
+}
+
+#select {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  padding: 0.75rem 1.5rem 0;
+  border-top: 0;
+  border-bottom: 0;
+}
+#groups label {
+  margin-right: 0.9em;
+}
+
 /* the list of files */
 
 #panes {
@@ -277,28 +329,63 @@ tape6-donut .ring.running {
 .folder > :not(summary) {
   margin-left: 1.1rem;
 }
-.file {
-  display: block;
-  color: var(--text);
-}
 .file > summary,
-a.file {
+div.file {
   padding: 0.12rem 0.35rem;
   border-radius: 0.3rem;
 }
-a.file {
-  text-decoration: none;
-}
 .file > summary:hover,
-a.file:hover,
-a.file[aria-current] {
+div.file:hover,
+div.file[aria-current] {
   background: var(--raised);
 }
-a.file[aria-current] {
+div.file {
+  display: flex;
+  align-items: baseline;
+}
+div.file[aria-current] {
   box-shadow: inset 3px 0 var(--brand);
+}
+div.file > .name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+a.name {
+  color: var(--text);
+  text-decoration: none;
+}
+div.file > :not(.name) {
+  flex: none;
 }
 .file small {
   margin-left: 0.5rem;
+}
+#list [type='checkbox'] {
+  margin: 0 0.4em 0 0;
+}
+.file button {
+  margin-left: 0.75rem;
+  padding: 0 0.6em;
+  font-size: 0.85em;
+  opacity: 0;
+}
+div.file > button {
+  margin-left: auto;
+}
+:is(summary, div.file):hover > button,
+.file button:focus-visible {
+  opacity: 1;
+}
+.busy .file button {
+  display: none;
+}
+/* no pointer to hold over a line */
+@media (hover: none) {
+  .file button {
+    opacity: 1;
+  }
 }
 
 /* how a file, a test, or an assertion went */

@@ -5,14 +5,16 @@ const run = (events, expected) => {
   const added = [],
     updates = [],
     drawn = [],
+    replaced = [],
     results = new Results({
       draw: ({files}) => drawn.push([...files.keys()]),
+      replace: file => replaced.push(file.name + ': ' + file.state),
       add: (event, file) => added.push({...event, file: file?.name}),
       update: ({counts, isRunning}) => updates.push({...counts, isRunning})
     });
-  if (expected) results.expect(expected);
+  if (expected) results.start(expected);
   events.forEach(event => results.report(event));
-  return {results, added, updates, drawn};
+  return {results, added, updates, drawn, replaced};
 };
 
 const file = (name, events, end) => [
@@ -72,7 +74,8 @@ test('the record of a run', async t => {
           {type: 'comment', test: 0, name: 'a note'},
           {type: 'assert', test: 0, name: 'fine'}
         ])
-      )
+      ),
+      ['tests/a.js']
     );
     t.deepEqual(
       added.map(event => event.type),
@@ -84,24 +87,71 @@ test('the record of a run', async t => {
   });
 
   await t.test('knows the files before they run', t => {
-    const {results, drawn} = run(
-      file('tests/a.js', [{type: 'test', test: 1, name: 'one'}]).slice(0, -1),
-      ['tests/a.js', 'tests/b.js']
-    );
-    t.deepEqual(
-      [...results.files.values()].map(file => file.state),
-      ['running', 'waiting']
-    );
-    t.deepEqual(drawn, [['tests/a.js', 'tests/b.js']], 'the list is drawn once');
-    t.equal(results.ended, 0);
+    const states = results => [...results.files.values()].map(file => file.state),
+      names = ['tests/a.js', 'tests/b.js'],
+      {results, drawn} = run(
+        file('tests/a.js', [{type: 'test', test: 1, name: 'one'}]).slice(0, -1),
+        names
+      );
+    t.deepEqual(states(results), ['running', 'waiting']);
+    t.deepEqual(drawn, [names], 'the list is drawn once');
+    t.equal(results.reported, 0);
 
     results.report({type: 'terminated', test: 0});
     results.report({type: 'end', test: 0, name: ''});
+    t.deepEqual(states(results), ['stopped', 'idle'], 'a run that ended has nothing waiting');
+  });
+
+  await t.test('takes a run after another', t => {
+    const pass = name => file(name, [{type: 'assert', test: 0, name: 'fine'}]),
+      fail = name =>
+        file(name, [{type: 'assert', test: 0, name: 'wrong', fail: true}], {fail: true}),
+      {results, drawn, replaced} = run(whole([...fail('a.js'), ...pass('b.js'), ...fail('c.js')]), [
+        'a.js',
+        'b.js',
+        'c.js'
+      ]),
+      again = names => {
+        replaced.length = 0;
+        results.start(names);
+      };
+    t.deepEqual(results.select('failed'), ['a.js', 'c.js']);
+    t.match(results.counts, {asserts: 3, failed: 2});
+    t.deepEqual(results.states, {passed: 1, failed: 2, stopped: 0});
+
+    again(results.select('failed'));
+    t.deepEqual(replaced, ['a.js: waiting', 'c.js: waiting'], 'the others keep their results');
+    t.match(results.counts, {asserts: 1, failed: 0}, 'old failures are forgotten at once');
+    whole(pass('a.js')).forEach(event => results.report(event));
     t.deepEqual(
-      [...results.files.values()].map(file => file.state),
-      ['stopped', 'not run'],
-      'a run that ended has nothing waiting'
+      replaced.slice(2),
+      ['c.js: failed'],
+      'a file that did not start gets its result back'
     );
+    t.match(results.counts, {asserts: 3, failed: 1});
+    t.deepEqual(results.states, {passed: 2, failed: 1, stopped: 0});
+    t.equal(results.files.get('a.js').events.length, 3, 'nothing of the first run is left');
+    t.equal(drawn.length, 1);
+  });
+
+  await t.test('forgets a bail-out when its file runs again', t => {
+    const {results} = run(
+      whole(file('a.js', [{type: 'bail-out', test: 0, name: 'no database'}], {fail: true})),
+      ['a.js']
+    );
+    t.equal(results.isBailedOut, true, 'it outlives the run');
+    results.start(['a.js']);
+    t.equal(results.isBailedOut, false);
+  });
+
+  await t.test('adds files with no result', t => {
+    const {results, drawn} = run([]);
+    results.add(['a.js', 'b.js']);
+    results.add(['b.js']);
+    results.add(['b.js', 'c.js']);
+    t.deepEqual([...results.files.keys()], ['a.js', 'b.js', 'c.js']);
+    t.equal(drawn.length, 2, 'the list is drawn when it changes');
+    t.deepEqual(results.states, {passed: 0, failed: 0, stopped: 0});
   });
 
   await t.test('keeps times and what a test prints', t => {
@@ -115,7 +165,7 @@ test('the record of a run', async t => {
       {type: 'end', test: 0, name: '', diffTime: 9}
     ]);
     t.equal(results.time, 9);
-    t.equal(results.ended, 1);
+    t.equal(results.reported, 1);
     t.deepEqual(added[2], {type: 'console', name: 'hello', method: 'warn', file: 'tests/a.js'});
     t.equal(added[3].time, 3);
   });
@@ -127,7 +177,7 @@ test('the record of a run', async t => {
     ]);
     t.equal(results.counts.failed, 1);
     t.deepEqual(
-      results.events.map(event => event.name),
+      results.loose.events.map(event => event.name),
       ['LATE']
     );
     t.equal(results.files.get('tests/a.js').counts.failed, 0);

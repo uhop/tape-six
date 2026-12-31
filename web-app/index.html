@@ -55,27 +55,50 @@
         </dl>
       </section>
 
-      <form id="controls" autocomplete="off">
-        <fieldset class="choice">
-          <legend>Layout</legend>
-          <label
-            ><input type="radio" name="layout" value="" checked /><span>One column</span></label
-          >
-          <label><input type="radio" name="layout" value="side" /><span>Side by side</span></label>
-        </fieldset>
-        <fieldset>
-          <legend>Show</legend>
-          <label><input type="checkbox" name="failureOnly" /> failed only</label>
-          <label><input type="checkbox" name="showData" /> data</label>
-          <label><input type="checkbox" name="showStack" /> stack</label>
-        </fieldset>
-      </form>
+      <form id="tests" autocomplete="off">
+        <div id="controls">
+          <span class="actions">
+            <button name="run" disabled>Run</button>
+            <button name="failed" disabled>Run failed</button>
+            <button name="stop" disabled>Stop</button>
+          </span>
+          <fieldset class="choice">
+            <legend>Layout</legend>
+            <label
+              ><input type="radio" name="layout" value="" checked /><span>One column</span></label
+            >
+            <label
+              ><input type="radio" name="layout" value="side" /><span>Side by side</span></label
+            >
+          </fieldset>
+          <fieldset>
+            <legend>Show</legend>
+            <label><input type="checkbox" name="failureOnly" /> failed only</label>
+            <label><input type="checkbox" name="showData" /> data</label>
+            <label><input type="checkbox" name="showStack" /> stack</label>
+          </fieldset>
+        </div>
 
-      <div id="panes">
-        <div id="list"></div>
-        <article id="detail" hidden></article>
-      </div>
+        <p id="problem" role="alert" hidden></p>
+
+        <div id="select">
+          <label>Find <input type="search" form="find" placeholder="part of a name" /></label>
+          <fieldset id="groups" hidden><legend>Groups</legend></fieldset>
+          <button name="clear" disabled>Clear the selection</button>
+        </div>
+
+        <div id="panes">
+          <div>
+            <div id="list"></div>
+            <p id="nothing" hidden>No file to show.</p>
+          </div>
+          <article id="detail" hidden></article>
+        </div>
+      </form>
     </main>
+
+    <!-- its own form: Enter in the search box starts no tests -->
+    <form id="find"></form>
 
     <footer></footer>
     <tape6-spinner depth="10"></tape6-spinner>

@@ -118,7 +118,15 @@ export class EventServer {
       } else {
         ++this.totalTasks;
         const nextFile = this.fileQueue.shift();
-        defer(() => this.#startTask(nextFile));
+        defer(() => {
+          if (!this.stopRequested) {
+            this.#startTask(nextFile);
+            return;
+          }
+          // the stop came after the file left the queue
+          --this.totalTasks;
+          this.#finish();
+        });
       }
     }
     if (this.passThroughId === id) {
@@ -142,10 +150,12 @@ export class EventServer {
         delete this.retained[id];
       }
     }
-    if (!this.totalTasks) {
-      this.#flushPending();
-      this.done && this.done();
-    }
+    this.#finish();
+  }
+  #finish() {
+    if (this.totalTasks) return;
+    this.#flushPending();
+    this.done && this.done();
   }
   // the run is over: anything still buffered has nowhere left to go, and
   // dropping it loses the failures the exit code is computed from
@@ -274,6 +284,10 @@ export class EventServer {
       clearTimeout(timer);
       delete this.deadlineTimers[id];
     }
+  }
+  // the files that run are drained, and no other starts
+  stop() {
+    this.#requestStop();
   }
   #requestStop() {
     if (this.stopRequested) return;

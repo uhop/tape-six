@@ -2,12 +2,15 @@ import EventServer from '../src/utils/EventServer.js';
 import {hookConsole} from './console.js';
 import {htmlTestUrl, iframeId, terminateMessage, testPageSrcdoc} from '../src/driver/bootstrap.js';
 
+// ids are unique on the page: a frame of an earlier run can still report
+let counter = 0;
+
 export class TestWorker extends EventServer {
   constructor(reporter, numberOfTasks, options) {
     super(reporter, numberOfTasks, options);
 
     this.importmap = options?.importmap;
-    this.counter = 0;
+    this.ids = new Set();
     this.graceTimers = {};
     // file names of the pages that have reported nothing yet
     this.loading = new Map();
@@ -15,6 +18,7 @@ export class TestWorker extends EventServer {
     this.printed = new Map();
 
     window.__tape6_reporter = (id, event) => {
+      if (!this.ids.has(id)) return;
       this.loading.delete(id);
       this.report(id, event);
       if ((event.type === 'end' && event.test === 0) || event.type === 'terminated') {
@@ -54,11 +58,12 @@ export class TestWorker extends EventServer {
     for (const line of printed) super.report(id, line);
   }
   makeTask(fileName) {
-    const id = String(++this.counter),
+    const id = String(++counter),
       flags = this.options.flags || '',
       iframe = document.createElement('iframe');
     iframe.id = iframeId(id);
     iframe.className = 'test-iframe';
+    this.ids.add(id);
     this.loading.set(id, fileName);
     this.printed.set(id, []);
     if (/\.html?$/i.test(fileName)) {

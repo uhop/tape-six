@@ -12,6 +12,8 @@ const describe = ({state, counts}) => {
       return counts.failed
         ? plural(counts.failed, 'failure') + ' in ' + plural(counts.tests, 'test')
         : 'bailed out';
+    case 'idle':
+      return '';
   }
   return state;
 };
@@ -19,6 +21,32 @@ const describe = ({state, counts}) => {
 const split = name => {
   const at = name.lastIndexOf('/') + 1;
   return [name.slice(0, at) || './', name.slice(at)];
+};
+
+const describeFolder = (total, failed) =>
+  plural(total, 'file') + (failed ? ', ' + formatNumber(failed) + ' failed' : '');
+
+const drawTick = (entry, label) =>
+  h('input', {type: 'checkbox', name: 'q', value: entry, 'aria-label': 'Select ' + label});
+
+const getVerdict = ({counts, states, files, replaced, reported, isRunning, isBailedOut}) => {
+  const hasFailed = counts.failed > 0 || isBailedOut,
+    failures = plural(counts.failed, 'assert') + ' failed';
+  if (isRunning) {
+    // no verdict before the end, but a failure shows at once
+    const progress = formatNumber(reported) + ' of ' + plural(replaced.size, 'file');
+    return [
+      hasFailed ? 'failure' : 'running',
+      'Running tests…',
+      counts.failed ? progress + ', ' + failures : progress
+    ];
+  }
+  if (hasFailed) return ['failure', 'Need some work', counts.failed ? failures : 'Bailed out'];
+  if (states.stopped) {
+    return ['nothing', 'Stopped', plural(states.passed, 'file') + ' passed before that'];
+  }
+  if (states.passed) return ['success', 'All good!', '100% passed'];
+  return ['nothing', 'Nothing has run', files.size ? 'Select files, or run them all' : 'No files'];
 };
 
 const donutOptions = {
@@ -38,7 +66,12 @@ export class View {
     this.closed = new Set(); // names of folders
     this.rows = new Map(); // by the name of a file
     this.reports = new Map(); // those on the page, by the name of a file
-    this.detailed = null; // the file shown beside the list
+    this.detailed = ''; // the name of the file shown beside the list
+    this.selected = []; // the entries of the address, a list of files
+    this.text = ''; // the part of a name to find
+    this.known = {}; // the groups, each with its files
+    this.count = 0; // of the selected files
+    this.isStopping = false;
     this.loose = null; // the report of what no file holds
 
     this.verdict = document.querySelector('#verdict .text');
@@ -48,6 +81,12 @@ export class View {
       [...document.querySelectorAll('#verdict dd')].map(node => [node.dataset.total, node])
     );
     this.panes = document.querySelector('#panes');
+    // looked up once: the form's own list holds the controls of every file
+    const {run, failed, stop, clear} = document.querySelector('#tests').elements;
+    this.buttons = {run, failed, stop, clear};
+    this.groups = document.querySelector('#groups');
+    this.problem = document.querySelector('#problem');
+    this.nothing = document.querySelector('#nothing');
     this.list = document.querySelector('#list');
     this.detail = document.querySelector('#detail');
     this.spinner = document.querySelector('tape6-spinner');
@@ -103,9 +142,14 @@ export class View {
           h(
             'summary',
             null,
+            drawTick(folder === './' ? '.' : folder.slice(0, -1), folder),
             h('b', null, folder),
             ' ',
-            h('small', null, plural(files.length, 'file'))
+            h(
+              'small',
+              null,
+              describeFolder(files.length, files.filter(file => file.state === 'failed').length)
+            )
           ),
           files.map(file => this.#drawRow(file))
         )
@@ -113,7 +157,48 @@ export class View {
     );
     this.panes.className = this.layout;
     this.detail.hidden = !this.layout;
+    this.#tick();
+    this.find(this.text);
     this.#pick();
+    this.update(results);
+  }
+  replace(file) {
+    this.#updateRow(file);
+    const report = this.reports.get(file.name);
+    if (report) report.node.replaceWith(this.#report(file));
+  }
+  /** Shows the groups that a list of files can name. */
+  showGroups(groups) {
+    this.known = groups;
+  }
+  /** Shows what the address selects: its entries, and the files or the problem they come to. */
+  select(entries, {files, problem}) {
+    this.selected = entries;
+    this.count = files.length;
+    this.problem.textContent = problem;
+    this.problem.hidden = !problem;
+    this.#tick();
+    this.#updateButtons();
+  }
+  /** Leaves in the list the files whose names have this text. */
+  find(text) {
+    this.text = text;
+    const wanted = text.trim().toLowerCase();
+    let isEmpty = true;
+    for (const folder of this.list.children) {
+      let isFolderEmpty = true;
+      for (const row of folder.querySelectorAll('.file')) {
+        row.hidden = !row.dataset.file.toLowerCase().includes(wanted);
+        isFolderEmpty &&= row.hidden;
+      }
+      folder.hidden = isFolderEmpty;
+      isEmpty &&= isFolderEmpty;
+    }
+    this.nothing.hidden = !isEmpty;
+  }
+  setStopping() {
+    this.isStopping = true;
+    this.#updateButtons();
   }
   add(event, file) {
     if (!file) {
@@ -131,40 +216,32 @@ export class View {
     this.#updateRow(file);
     if (file.state === 'failed') this.#showFailed(file);
   }
-  update({counts, files, ended, time, isRunning, isBailedOut}) {
-    const {asserts, failed, skipped, todo} = counts;
+  update(results) {
+    const {counts, states, time, isRunning, isBailedOut} = results,
+      {asserts, failed, skipped, todo} = counts;
+    if (!isRunning) this.isStopping = false;
+    if (this.loose && !results.loose.events.length) {
+      this.loose.node.parentNode.remove();
+      this.loose = null;
+    }
     this.donut.show([
       {value: asserts - skipped - failed, className: 'success'},
-      // a bail-out scores nothing, and an empty donut is green
+      // a bail-out scores nothing
       {value: failed || (isBailedOut ? 1 : 0), className: 'failure'},
       {value: skipped, className: 'skipped'},
-      {value: todo, className: 'todo'}
+      {value: todo, className: 'todo'},
+      {value: asserts || isBailedOut ? 0 : 1, className: 'nothing'}
     ]);
     this.ring.classList.toggle('running', isRunning);
     this.spinner[isRunning ? 'show' : 'hide']();
 
-    const failures = plural(failed, 'assert') + ' failed';
-    let state = 'success',
-      title = 'All good!',
-      text = '100% passed';
-    if (failed || isBailedOut) {
-      state = 'failure';
-      title = 'Need some work';
-      text = failed ? failures : 'Bailed out';
-    }
-    if (isRunning) {
-      // no verdict before the end, but a failure shows at once
-      if (state === 'success') state = 'running';
-      title = 'Running tests…';
-      text = formatNumber(ended) + ' of ' + plural(files.size, 'file');
-      if (failed) text += ', ' + failures;
-    }
+    const [state, title, text] = getVerdict(results);
     this.verdict.className = 'text ' + state;
     this.verdictTitle.textContent = title;
     this.verdictText.textContent = text;
 
     const totals = {
-      files: formatNumber(ended),
+      files: formatNumber(states.passed + states.failed + states.stopped),
       tests: formatNumber(counts.tests),
       asserts: formatNumber(asserts),
       failed: formatNumber(failed),
@@ -173,17 +250,27 @@ export class View {
       time: isRunning || time === null ? '' : formatTime(time)
     };
     for (const name in totals) this.totals[name].textContent = totals[name];
-
-    // the files that a stopped run left out
-    if (!isRunning) for (const file of files.values()) this.#updateRow(file);
+    this.#updateButtons();
   }
 
   #drawRow(file) {
     const [, name] = split(file.name),
-      line = [h('span', {class: 'name'}, name), ' ', h('small'), ' ', h('small', {class: 'time'})],
+      attributes = {'data-file': file.name},
+      line = [
+        drawTick(file.name, name),
+        this.layout
+          ? h('a', {class: 'name', href: '#' + encodeURI(file.name)}, name)
+          : h('span', {class: 'name'}, name),
+        ' ',
+        h('small'),
+        ' ',
+        h('small', {class: 'time'}),
+        ' ',
+        h('button', {name: 'one', value: file.name, 'aria-label': 'Run ' + name}, 'Run')
+      ],
       row = this.layout
-        ? h('a', {href: '#' + encodeURI(file.name)}, line)
-        : h('details', {'data-file': file.name}, h('summary', null, line));
+        ? h('div', attributes, line)
+        : h('details', attributes, h('summary', null, line));
     this.rows.set(file.name, row);
     this.#updateRow(file);
     if (!this.layout && this.opened.has(file.name)) this.#open(file);
@@ -191,11 +278,51 @@ export class View {
   }
   #updateRow(file) {
     const row = this.rows.get(file.name),
-      [count, time] = row.querySelectorAll('small');
+      [count, time] = row.querySelectorAll('small'),
+      hadFailed = row.classList.contains('failed');
     row.className = 'file ' + file.state;
+    if (row.parentNode && hadFailed !== (file.state === 'failed')) {
+      const [total, failed] = ['.file', '.file.failed'].map(
+        selector => row.parentNode.querySelectorAll(selector).length
+      );
+      row.parentNode.querySelector('small').textContent = describeFolder(total, failed);
+    }
     count.textContent = describe(file);
     time.textContent = file.time === null ? '' : formatTime(file.time);
-    if (this.detailed === file) this.detail.querySelector('p').textContent = this.#summary(file);
+    if (this.detailed === file.name) {
+      this.detail.querySelector('p').textContent = this.#summary(file);
+    }
+  }
+  #updateButtons() {
+    const {run, failed, stop, clear} = this.buttons,
+      {isRunning, states} = this.results;
+    run.textContent = (this.selected.length ? 'Run ' : 'Run all ') + plural(this.count, 'file');
+    run.disabled = isRunning || !this.count;
+    failed.textContent = 'Run failed (' + formatNumber(states.failed) + ')';
+    failed.disabled = isRunning || !states.failed;
+    stop.textContent = this.isStopping ? 'Stopping…' : 'Stop';
+    stop.disabled = !isRunning || this.isStopping;
+    clear.disabled = !this.selected.length;
+    document.body.classList.toggle('busy', isRunning);
+  }
+  #tick() {
+    const selected = new Set(this.selected),
+      shown = new Set(Object.keys(this.known));
+    for (const node of this.list.querySelectorAll('[name="q"]')) {
+      node.checked = selected.has(node.value);
+      shown.add(node.value);
+    }
+    // an entry with no line of its own, such as a pattern, stands beside the groups
+    const others = this.selected.filter(entry => !shown.has(entry)).map(entry => [entry, null]);
+    this.groups.replaceChildren(
+      this.groups.firstElementChild,
+      ...[...Object.entries(this.known), ...others].map(([entry, files]) => {
+        const node = drawTick(entry, entry);
+        node.checked = selected.has(entry);
+        return h('label', null, node, ' ', entry, ' ', files && h('small', null, files.length));
+      })
+    );
+    this.groups.hidden = this.groups.children.length < 2;
   }
   #summary(file) {
     return describe(file) + (file.time === null ? '' : ', ' + formatTime(file.time));
@@ -235,8 +362,8 @@ export class View {
   // side by side
 
   #showDetail(file) {
-    if (this.detailed) this.rows.get(this.detailed.name)?.removeAttribute('aria-current');
-    this.detailed = file;
+    this.rows.get(this.detailed)?.removeAttribute('aria-current');
+    this.detailed = file ? file.name : '';
     this.reports.clear();
     if (!file) {
       this.detail.replaceChildren(h('p', null, 'Pick a file to see its report.'));
@@ -263,7 +390,7 @@ export class View {
       this.#showDetail(file || files.find(file => file.state === 'failed') || null);
       return;
     }
-    this.detailed = null;
+    this.detailed = '';
     if (!file) return;
     this.#open(file);
     this.rows.get(file.name).scrollIntoView({block: 'nearest'});

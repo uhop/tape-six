@@ -1,6 +1,16 @@
 const newCounts = () => ({tests: 0, asserts: 0, failed: 0, skipped: 0, todo: 0});
 
-const newFile = name => ({name, state: 'waiting', counts: newCounts(), time: null, events: []});
+const newLoose = () => ({counts: newCounts(), isBailedOut: false, events: []});
+
+// `state`: idle, waiting, running, passed, failed, or stopped
+const newFile = (name, state = 'idle') => ({
+  name,
+  state,
+  counts: newCounts(),
+  time: null,
+  isBailedOut: false,
+  events: []
+});
 
 const fields = ['type', 'name', 'test', 'fail', 'skip', 'todo'],
   failureFields = [...fields, 'operator', 'expected', 'actual', 'error', 'at'];
@@ -20,47 +30,57 @@ const toRecord = event => {
 const isRunScope = event => !event.name && !event.test;
 
 /**
- * The results of a run, taken from its events as a runner reports them: one file's at a time.
- * `view.draw(results)` hears that the list of files changed, `view.add(event, file)` each recorded
- * event, and `view.update(results)` each change of the totals.
+ * The latest result of each file, over any number of runs. A run's events come as a runner reports
+ * them, one file's at a time. The view hears `draw(results)` when the list of files changes,
+ * `replace(file)` when a file starts over, `add(event, file)` for each recorded event, and
+ * `update(results)` when the totals change.
  */
 export class Results {
   constructor(view) {
     this.view = view;
     this.files = new Map();
-    this.events = []; // those outside any file
-    this.counts = newCounts();
-    this.ended = 0; // files
-    this.time = null;
+    this.loose = newLoose(); // what no file holds
+    this.time = null; // of the last run
     this.isRunning = false;
-    this.isBailedOut = false; // it fails no assertion, so the counts don't show it
+    this.replaced = new Map(); // by the run: the earlier results of its files
+    this.reported = 0; // files of the run
     this.file = null; // the open one
     this.scopes = []; // its open tests, itself first
+    this.#sum();
   }
-  /** The files that are about to run. */
-  expect(names) {
-    for (const name of names) this.files.set(name, newFile(name));
-    this.view.draw(this);
+  /** Adds files to the list. */
+  add(names) {
+    const known = this.files.size;
+    for (const name of names) {
+      if (!this.files.has(name)) this.files.set(name, newFile(name));
+    }
+    if (this.files.size > known) this.view.draw(this);
+  }
+  /** Starts a run of these files, and forgets what they reported before. */
+  start(names) {
+    this.add(names);
+    this.isRunning = true;
+    this.time = null;
+    this.reported = 0;
+    this.loose = newLoose();
+    this.replaced = new Map(names.map(name => [name, this.files.get(name)]));
+    for (const name of names) this.#replace(newFile(name, 'waiting'));
+    this.#sum();
+    this.view.update(this);
+  }
+  /** The names of the files in this state. */
+  select(state) {
+    return [...this.files.values()].filter(file => file.state === state).map(({name}) => name);
   }
   report(event) {
     switch (event.type) {
       case 'test':
-        if (isRunScope(event)) {
-          this.isRunning = true;
-        } else {
-          this.#open(event);
-        }
+        if (!isRunScope(event)) this.#open(event);
         this.view.update(this);
         break;
       case 'end':
         if (isRunScope(event)) {
-          this.isRunning = false;
-          this.time = event.diffTime ?? null;
-          // a stopped run starts no more files
-          for (const file of this.files.values()) {
-            if (file.state === 'waiting') file.state = 'not run';
-          }
-          this.view.update(this);
+          this.#end(event);
         } else {
           this.#close(event, event.stopped ? 'stopped' : 'passed');
         }
@@ -75,6 +95,7 @@ export class Results {
         break;
       case 'bail-out':
         this.#add(toRecord(event));
+        (this.file || this.loose).isBailedOut = true;
         this.isBailedOut = true;
         this.#fail();
         this.view.update(this);
@@ -96,7 +117,7 @@ export class Results {
   #open(event) {
     if (!this.scopes.length) {
       const name = event.name.replace(/^FILE: \//, '');
-      if (!this.files.has(name)) this.expect([name]);
+      this.add([name]);
       this.file = this.files.get(name);
       this.file.state = 'running';
     } else {
@@ -110,23 +131,50 @@ export class Results {
     if (!this.scopes.length) {
       this.file.state = state;
       this.file.time = event.diffTime ?? null;
-      ++this.ended;
+      ++this.states[state];
+      ++this.reported;
     }
     this.#add({...toRecord(event), state});
     if (this.scopes.length) return;
     this.file = null;
     this.view.update(this);
   }
+  #end(event) {
+    this.isRunning = false;
+    this.time = event.diffTime ?? null;
+    // a stopped run leaves the rest as it was
+    for (const [name, file] of this.replaced) {
+      if (this.files.get(name).state === 'waiting') this.#replace(file);
+    }
+    this.replaced.clear();
+    this.#sum();
+    this.view.update(this);
+  }
   #fail() {
     for (const scope of this.scopes) scope.hasFailed = true;
   }
+  #replace(file) {
+    this.files.set(file.name, file);
+    this.view.replace(file);
+  }
   #add(record) {
-    (this.file || this).events.push(record);
+    (this.file || this.loose).events.push(record);
     this.view.add(record, this.file);
   }
   #count(name) {
     ++this.counts[name];
-    if (this.file) ++this.file.counts[name];
+    ++(this.file || this.loose).counts[name];
+  }
+  // the totals are kept up while a run reports, and counted anew when files are replaced
+  #sum() {
+    this.counts = {...this.loose.counts};
+    this.states = {passed: 0, failed: 0, stopped: 0};
+    this.isBailedOut = this.loose.isBailedOut; // it fails no assertion, so no count shows it
+    for (const {state, counts, isBailedOut} of this.files.values()) {
+      for (const name in counts) this.counts[name] += counts[name];
+      if (state in this.states) ++this.states[state];
+      this.isBailedOut ||= isBailedOut;
+    }
   }
 }
 

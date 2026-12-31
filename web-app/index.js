@@ -1,86 +1,151 @@
-import {selectTimer} from '../src/utils/timer.js';
-import {getReporter, setReporter, setConfiguredFlag} from '../src/test.js';
+import {setConfiguredFlag} from '../src/test.js';
 import defer from '../src/utils/defer.js';
 import {isStopTest} from '../src/State.js';
 import TapReporter from '../src/reporters/TapReporter.js';
 import JSONLReporter from '../src/reporters/JSONLReporter.js';
-import ProxyReporter from '../src/reporters/ProxyReporter.js';
+import {readAddress, withFiles, withSwitch} from './address.js';
 import Results from './results.js';
-import TestWorker from './TestWorker.js';
+import {runHere} from './run-here.js';
 import View from './view.js';
 
 setConfiguredFlag(true); // we are running the show
 
-const optionNames = {
-    f: 'failureOnly',
-    t: 'showTime',
-    b: 'showBanner',
-    d: 'showData',
-    o: 'failOnce',
-    s: 'showStack',
-    l: 'showLog',
-    n: 'showAssertNumber',
-    m: 'monochrome',
-    j: 'useJsonL',
-    c: 'noConsoleCapture',
-    h: 'hideStreams'
-  },
-  options = {showData: true};
-
-let flags = '',
-  parallel = 1,
-  patterns = [];
-
-if (window.location.search) {
-  const searchParams = new URLSearchParams(window.location.search.substring(1));
-  flags = searchParams.getAll('flags').join('') || '';
-  parallel = searchParams.get('par') || '';
-  if (parallel && !isNaN(parallel)) {
-    parallel = +parallel;
-    parallel = Math.min(100, Math.max(1, parallel));
-  } else {
-    parallel = 1;
-  }
-  patterns = searchParams.getAll('q');
-}
-
-for (let i = 0; i < flags.length; ++i) {
-  const option = flags[i].toLowerCase(),
-    name = optionNames[option];
-  if (typeof name == 'string') options[name] = option !== flags[i];
-}
-options.flags = flags;
-
 const themeKey = 'tape6.theme',
-  layoutKey = 'tape6.layout';
-
-// a class, since a style sheet can read a checkbox only where :has() is known
-const applySwitch = ({name, checked}) => document.body.classList.toggle(name, checked);
+  layoutKey = 'tape6.layout',
+  switchNames = ['failureOnly', 'showData', 'showStack'];
 
 const keep = (key, value) =>
   value ? localStorage.setItem(key, value) : localStorage.removeItem(key);
 
+const read = () => readAddress(window.location.search);
+
+const changeAddress = query =>
+  window.history.replaceState(null, '', (query || window.location.pathname) + window.location.hash);
+
+// a wrong list of files is answered with a message
+const ask = async url => {
+  let response;
+  try {
+    response = await fetch(url);
+  } catch {
+    throw new Error('The server does not answer. Start it again, and refresh the page.');
+  }
+  if (response.ok) return response.json();
+  throw new Error(
+    response.status === 400
+      ? (await response.json()).error.message
+      : 'The server answered ' + url + ' with ' + response.status + '.'
+  );
+};
+
+const getTextReporter = options => {
+  if (!options.showLog) return null;
+  return options.useJsonL
+    ? new JSONLReporter(options)
+    : new TapReporter({...options, useJson: true, hasColors: !options.monochrome});
+};
+
+const reportAsText = (reporter, event) => {
+  // the browser's console has what the tests print already
+  if (event.type === 'console') return;
+  try {
+    reporter.report(event);
+  } catch (error) {
+    if (!isStopTest(error)) throw error;
+  }
+};
+
 window.addEventListener('DOMContentLoaded', () => {
   const {theme} = document.querySelector('#theme').elements,
-    controls = document.querySelector('#controls').elements;
+    controls = document.querySelector('#tests').elements;
   theme.value = localStorage.getItem(themeKey) || '';
   controls.layout.value = localStorage.getItem(layoutKey) || '';
-  for (const name of ['failureOnly', 'showData', 'showStack']) {
-    controls[name].checked = options[name];
-    applySwitch(controls[name]);
-  }
 
   const view = new View(controls.layout.value),
     results = new Results(view);
 
-  document.addEventListener('change', ({target}) => {
-    const {name, value} = target;
-    switch (name) {
-      case 'failureOnly':
-      case 'showData':
-      case 'showStack':
-        applySwitch(target);
+  // a class, since a style sheet can read a checkbox only where :has() is known
+  const applySwitches = () => {
+    const {options} = read();
+    for (const name of switchNames) {
+      controls[name].checked = options[name];
+      document.body.classList.toggle(name, options[name]);
+    }
+  };
+
+  let usualFiles = [],
+    usualProblem = 'No tests were specified for a browser!',
+    selected = [], // the files that the address comes to
+    question = 0,
+    stopping = null; // of the run
+
+  const select = async () => {
+    const {q} = read(),
+      number = ++question;
+    let files = [],
+      problem = '';
+    try {
+      files = q.length ? await ask('/--patterns' + withFiles('', q)) : usualFiles;
+      if (!files.length) {
+        problem = q.length ? 'No test files match: ' + q.join(' ') : usualProblem;
+      }
+    } catch (error) {
+      problem = error.message;
+    }
+    // a later change of the address has its own answer
+    if (number !== question) return;
+    selected = files;
+    results.add(files);
+    view.select(q, {files, problem});
+  };
+
+  const run = async files => {
+    if (stopping || !files.length) return;
+    stopping = new AbortController();
+    const {options, parallel} = read(),
+      textReporter = getTextReporter(options);
+    results.start(files);
+    const hasFailed = await runHere(files, {
+      options,
+      parallel,
+      signal: stopping.signal,
+      onEvent: event => {
+        if (textReporter) reportAsText(textReporter, event);
+        results.report(event);
+      }
+    });
+    stopping = null;
+    await window.__tape6_reportResults?.(hasFailed ? 'failure' : 'success');
+  };
+
+  document.addEventListener('submit', event => {
+    event.preventDefault();
+    const button = event.submitter;
+    switch (button?.name) {
+      case 'run':
+        run(selected);
         break;
+      case 'failed':
+        run(results.select('failed'));
+        break;
+      case 'one':
+        run([button.value]);
+        break;
+      case 'stop':
+        stopping.abort();
+        view.setStopping();
+        break;
+      case 'clear':
+        changeAddress(withFiles(window.location.search, []));
+        select();
+        break;
+    }
+  });
+
+  document.addEventListener('change', ({target}) => {
+    const {name, value, checked} = target,
+      {search} = window.location;
+    switch (name) {
       case 'theme':
         keep(themeKey, value);
         if (value) document.documentElement.dataset.theme = value;
@@ -90,91 +155,52 @@ window.addEventListener('DOMContentLoaded', () => {
         keep(layoutKey, value);
         view.setLayout(value);
         break;
+      case 'q': {
+        const others = read().q.filter(entry => entry !== value);
+        changeAddress(withFiles(search, checked ? [...others, value] : others));
+        select();
+        break;
+      }
+      case 'failureOnly':
+      case 'showData':
+      case 'showStack':
+        changeAddress(withSwitch(search, name, checked));
+        applySwitches();
+        break;
     }
   });
-  document.addEventListener('submit', event => event.preventDefault());
+  document
+    .querySelector('[type="search"]')
+    .addEventListener('input', ({target}) => view.find(target.value));
+  window.addEventListener('popstate', () => {
+    applySwitches();
+    select();
+  });
 
   fetch(new URL('../package.json', import.meta.url))
     .then(response => response.json())
     .then(({version}) => (document.querySelector('footer').textContent = 'tape6 ' + version));
 
-  let textReporter = null;
-  if (options.showLog) {
-    textReporter = options.useJsonL
-      ? new JSONLReporter(options)
-      : new TapReporter({...options, useJson: true, hasColors: !options.monochrome});
-  }
-
-  const reportTo = event => {
-    // the browser's console has what the tests print already
-    if (textReporter && event.type !== 'console') {
-      try {
-        textReporter.report(event);
-      } catch (error) {
-        if (!isStopTest(error)) throw error;
-      }
-    }
-    results.report(event);
-  };
-
-  setReporter(new ProxyReporter({...options, reportTo}));
+  applySwitches();
+  view.draw(results);
 
   defer(async () => {
-    await selectTimer();
-
-    const query = patterns.map(pattern => 'q=' + encodeURIComponent(pattern)).join('&'),
-      response = await fetch(query ? '/--patterns?' + query : '/--tests'),
-      isJson = response.ok || response.status === 400,
-      answer = isJson ? await response.json() : null,
-      files = response.ok ? answer : [];
-
-    if (!files.length) {
-      if (typeof window.__tape6_reportResults == 'function') {
-        await window.__tape6_reportResults('failure');
-      }
-      alert(
-        answer?.error?.message ||
-          (query
-            ? 'No test files match: ' + patterns.join(' ')
-            : 'No tests were specified for a browser!')
-      );
+    try {
+      const {project, browser} = await ask('/--files');
+      document.querySelector('h1').textContent = project;
+      document.title = project + ': tests - tape6';
+      usualFiles = browser.files;
+      view.showGroups(browser.groups);
+    } catch (error) {
+      // an address with files of its own runs all the same
+      usualProblem = error.message;
+    }
+    results.add(usualFiles);
+    await select();
+    if (!selected.length) {
+      await window.__tape6_reportResults?.('failure');
       return;
     }
-
-    const importmap = await fetch('/--importmap').then(response =>
-      response.ok ? response.json() : null
-    );
-    if (importmap) options.importmap = importmap;
-
-    results.expect(files);
-
-    const reporter = getReporter(),
-      worker = new TestWorker(reporter, parallel, options);
-
-    reporter.report({
-      type: 'test',
-      test: 0,
-      name: ''
-    });
-
-    await new Promise(resolve => {
-      worker.done = () => resolve();
-      worker.execute(files);
-    });
-
-    // stopRequested is only ever raised by a failure or a bail-out: reporting a
-    // green run here would mean the failing event never reached the reporter
-    const runHasFailed = worker.stopRequested || reporter.state?.failed > 0;
-
-    reporter.report({
-      type: 'end',
-      test: 0,
-      name: '',
-      fail: runHasFailed
-    });
-
-    if (typeof window.__tape6_reportResults == 'function') {
-      await window.__tape6_reportResults(runHasFailed ? 'failure' : 'success');
-    }
+    if (read().view !== 'files') run(selected);
   });
 });

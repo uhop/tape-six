@@ -35,7 +35,7 @@ src/                  # Source code
 ├── test-server/      # Test server internals
 │   ├── adapter.js    # node req/res ⇄ WHATWG Request/Response bridge + iterable sugar
 │   ├── registry.js   # PluginRegistry: normalization, longest-prefix routing, lifecycle
-│   ├── control.js    # Control endpoints: /--tests, /--patterns, /--importmap, /--plugins
+│   ├── control.js    # Control endpoints: /--files, /--tests, /--patterns, /--importmap, /--plugins
 │   ├── statics.js    # Static file serving (GET/HEAD only)
 │   ├── certs.js      # TLS cert ladder for the h2 mode (env/config → openssl self-signed)
 │   ├── trace.js      # Request trace logging + shared paint helpers
@@ -84,8 +84,10 @@ src/                  # Source code
 └── deep6/            # Vendored deep equality library (copied at build time, gitignored)
 web-app/              # Browser test UI application
 ├── index.html        # Main HTML page
-├── index.js          # Web app entry point
-├── results.js        # The record of a run: each file's state, counts, and events (no DOM)
+├── index.js          # Web app entry point: the address, the forms, and the runs
+├── address.js        # What the page's query says, and how a change rewrites it (no DOM)
+├── run-here.js       # Runs a list of files in this browser
+├── results.js        # The latest result of each file, over any number of runs (no DOM)
 ├── view.js           # Draws the record: the verdict, the list of files, both layouts
 ├── report.js         # Draws one file's report from its events
 ├── compare.js        # Values as text, and the lines that differ (no DOM)
@@ -149,9 +151,10 @@ Hooks are scoped to their registration level:
 | `MinReporter`   | When `TAPE6_MIN` is set                   | Minimal output          |
 | `ProxyReporter` | Browser iframes communicating with parent | Event forwarding        |
 
-The web UI's page runs a `ProxyReporter` that hands its events to `web-app/results.js`. That record
-keeps what each file reported, and `web-app/view.js` draws the page from it. It copies the fields it
-keeps, since an event's own objects would hold its test's removed frame in memory.
+In the web UI, each run has a `TestWorker` and a `ProxyReporter` of its own, which hands its events
+to `web-app/results.js`. That record keeps the latest result of each file, and `web-app/view.js`
+draws the page from it. It copies the fields it keeps, since an event's own objects would hold its
+test's removed frame in memory.
 
 The page hooks the console of each frame before the frame's scripts run, and reports what they print
 as `console` events in the file's lane. A `srcdoc` frame calls `__tape6_pageConsole` itself, since
@@ -207,9 +210,9 @@ parent reports `terminated` to close the scopes the child left open. It replaced
 
 `bin/tape6-server.js` is a thin CLI shell over `src/test-server.js`, which exports
 `createTestServer()` (embeddable; `port: 0` gives parallel test files collision-free servers) and
-`withTestServer()` (scoped wrapper). Request routing: reserved control endpoints (`/--tests`,
-`/--patterns`, `/--importmap`, `/--plugins`) → fixture plugins by longest URL prefix → static files
-(GET/HEAD only; plugins see all verbs).
+`withTestServer()` (scoped wrapper). Request routing: reserved control endpoints (`/--files`,
+`/--tests`, `/--patterns`, `/--importmap`, `/--plugins`) → fixture plugins by longest URL prefix →
+static files (GET/HEAD only; plugins see all verbs).
 
 Plugins speak WHATWG `Request`/`Response` behind a small adapter (streamed bodies, `duplex: 'half'`
 request streams, client disconnect wired to `request.signal`); `fetch` may return an (async)

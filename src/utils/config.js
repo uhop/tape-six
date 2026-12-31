@@ -203,6 +203,26 @@ export const resolvePatterns = (rootFolder, patterns, type = runtime.name) =>
 export const resolveTests = (rootFolder, type, traceFn) =>
   resolveFiles(rootFolder, null, type, traceFn);
 
+const runtimeGroups = ['browser', 'cli', 'node', 'bun', 'deno'];
+
+export const listFiles = async (rootFolder, type = runtime.name) => {
+  const {cfg} = await readConfig(rootFolder),
+    usual = getUsualGroups(cfg, type),
+    groups = {};
+  for (const name of Object.keys(cfg)) {
+    if (!getGroup(cfg, name) || (runtimeGroups.includes(name) && !usual.includes(name))) continue;
+    const entry = '@' + name;
+    try {
+      groups[entry] = await resolvePatterns(rootFolder, [entry], type);
+    } catch (error) {
+      // choosing the group tells what is wrong with it
+      if (!(error instanceof FileListError)) throw error;
+      groups[entry] = [];
+    }
+  }
+  return {files: await resolveTests(rootFolder, type), groups};
+};
+
 export const noFilesMessage = async (files, rootFolder, type, headline = 'No files found.') => {
   const {cfg, source} = await readConfig(rootFolder),
     patterns = files.length
