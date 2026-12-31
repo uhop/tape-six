@@ -343,7 +343,7 @@ The exit status is the verdict: `0` when every test passed, `1` when the run fai
 
 Each reporter also marks the end of the run. Judge by that marker, never by the counts: a bail-out stops the run without a failed assertion, so the TTY summary reads `failed: 0`.
 
-- TTY (default): the summary line starts with `♥️` on a pass and `⛔` on a failure; failing tests and assertions are marked `✗`.
+- TTY (default): the summary line starts with `♥️` on a pass and `⛔` on a failure; failing tests and assertions are marked `✗`, and a test that the run stopped before its end is marked `■ STOPPED`.
 - TAP (`TAPE6_TAP`): `# ok` or `# not ok` near the end; a bail-out prints `# bailed out`.
 - MIN (`TAPE6_MIN`): the last line is `Test: 0 Type: end Name: undefined Fail: false` or `… Fail: true`.
 - JSONL (`TAPE6_JSONL`): the last event is `{"type":"end","test":0,"fail":false,…}` or carries `"fail":true`; `"stopTest":true` marks a run stopped early.
@@ -491,7 +491,7 @@ Browser: `http://localhost:3000/?flags=FO`
 - `TAPE6_PAR` — number of parallel workers.
 - `TAPE6_FILTER` — the same as `--filter`, which wins over it. It works for a file run directly: `TAPE6_FILTER='last line' node tests/test-example.js`. A test that starts `tape-six` in another process passes it on, unless it clears it.
 - `TAPE6_TAP` — force TAP reporter (any non-empty value).
-- `TAPE6_JSONL` — force JSONL reporter (any non-empty value): one JSON event per line; each test's `end` event carries `fail`, `skip`, `todo`, and `diffTime` (ms), the source for per-test outcome and timing. The command line's only way to select it; the `J` flag is web-app only.
+- `TAPE6_JSONL` — force JSONL reporter (any non-empty value): one JSON event per line; each test's `end` event carries `fail`, `skip`, `todo`, and `diffTime` (ms), the source for per-test outcome and timing; `stopped: true` with a false `fail` means that the run stopped the test before its end, so it neither passed nor failed. The command line's only way to select it; the `J` flag is web-app only.
 - `TAPE6_MIN` — force minimal reporter (any non-empty value).
 - `TAPE6_TEST_FILE_NAME` — set by runners to identify the current test file.
 - `TAPE6_GRACE_TIMEOUT` — ms a worker gets to drain (run cleanup, flush) after the runner asks it to stop, before being force-killed (default: 5000). A force-killed worker's open tests are closed out on the parent side, so the report stays balanced and the run still ends with its summary.

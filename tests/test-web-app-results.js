@@ -182,6 +182,25 @@ test('the record of a run', async t => {
     t.equal(added[1].error, '{}');
   });
 
+  await t.test('knows a stopped test from a passed one', t => {
+    const {added} = run(
+      file(
+        'tests/a.js',
+        [
+          {type: 'test', test: 1, name: 'one'},
+          {type: 'end', test: 1, name: 'one', stopped: true},
+          {type: 'test', test: 2, name: 'two'},
+          {type: 'end', test: 2, name: 'two', stopped: true, fail: true}
+        ],
+        {stopped: true, fail: true}
+      )
+    );
+    t.deepEqual(
+      added.filter(event => event.type === 'end').map(event => event.state),
+      ['stopped', 'failed', 'failed']
+    );
+  });
+
   await t.test('closes what a killed file left open', t => {
     const hung = (name, ...events) => [
       {type: 'test', test: 0, name: 'FILE: /' + name},

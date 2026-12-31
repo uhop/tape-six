@@ -284,6 +284,12 @@ How each transport asks a worker to stop, and what it does when the grace period
 | A page under Puppeteer or Playwright | A `tape6-terminate` message               | The driver closes the page's context                                                  |
 | A page of the web UI                 | A `tape6-terminate` message               | Removes the frame and closes its file. A script that never yields blocks the page too |
 
+A test that the run stops before its end is neither passed nor failed. Its worker sets
+`State.stopped`, which goes up to the enclosing tests and the file, and their `end` events carry
+`stopped: true`. A file with tests that never started counts too. For a killed worker,
+`Reporter.onTerminated` marks the scopes that it closes. The terminal shows `■ STOPPED`, and the web
+UI `■`; an event's `fail` wins over `stopped`.
+
 A `tape6-proc` child stays alive after its last event until its stdin closes, so the runner has read
 the whole report before the child exits. When the runner dies, the closed stdin asks the child to
 stop, and a watchdog ends a child that hangs.

@@ -186,8 +186,13 @@ export class TTYReporter extends Reporter {
             } else {
               name = this.italic(theTest.name);
             }
-            text = (failedTest ? '✗' : '✓') + ' ' + name;
-            text = failedTest ? this.brightRed(text) : this.green(text);
+            if (failedTest) {
+              text = this.brightRed('✗ ' + name);
+            } else if (event.stopped) {
+              text = this.brightYellow('■ STOPPED ' + name);
+            } else {
+              text = this.green('✓ ' + name);
+            }
             text += this.makeState(theTest);
             this.showTime && (text += this.lowWhite(' - ' + formatTime(event.diffTime)));
             this.out(text);

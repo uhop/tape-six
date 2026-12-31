@@ -62,7 +62,7 @@ export class Results {
           }
           this.view.update(this);
         } else {
-          this.#close(event, 'passed');
+          this.#close(event, event.stopped ? 'stopped' : 'passed');
         }
         break;
       case 'terminated':

@@ -342,6 +342,7 @@ const testRunner = async () => {
       test: 0,
       name: testFileName ? 'FILE: /' + testFileName : '',
       fail: runHasFailed,
+      ...(currentState?.stopped && {stopped: true}),
       ...(filter && counts)
     });
 

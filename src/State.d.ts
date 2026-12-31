@@ -82,6 +82,8 @@ export class State {
    * checks must consult this too, or an aborted run reports success.
    */
   bailedOut: boolean;
+  /** `true` when the run stopped this test before its end, or a test inside it. */
+  stopped: boolean;
   timer: Timer;
   startTime: number;
   time: number;

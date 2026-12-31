@@ -96,7 +96,12 @@ export class Reporter {
     while (this.state && (this.state.name || this.state.test)) {
       const theState = this.state;
       if (reportingMethod) {
-        this[reportingMethod]({type: 'end', test: theState.test, name: theState.name});
+        this[reportingMethod]({
+          type: 'end',
+          test: theState.test,
+          name: theState.name,
+          stopped: true
+        });
       } else {
         this.onEnd();
       }

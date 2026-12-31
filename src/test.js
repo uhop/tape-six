@@ -254,7 +254,10 @@ class LateReporter {
 export const runTests = async tests => {
   const reporter = getReporter(),
     scope = reporter.state;
-  if (scope.stopTest) return false;
+  if (scope.stopTest) {
+    scope.stopped = true;
+    return false;
+  }
   try {
     await scope.runBeforeAll();
   } catch (error) {
@@ -269,7 +272,10 @@ export const runTests = async tests => {
     return !scope.stopTest;
   }
   for (let i = 0; i < tests.length; ++i) {
-    if (reporter.state.stopTest) return false;
+    if (reporter.state.stopTest) {
+      scope.stopped = true;
+      return false;
+    }
     const {options, deferred} = tests[i],
       testNumber = ++testCounter,
       tester = new Tester(testNumber, reporter);
@@ -279,7 +285,8 @@ export const runTests = async tests => {
       continue;
     }
     testers.push(tester);
-    let ownSignal = null,
+    let ownState = null,
+      ownSignal = null,
       failedHook = null;
     try {
       await reporter.state.runBeforeEach();
@@ -295,7 +302,8 @@ export const runTests = async tests => {
         todo: options.todo,
         time: tester.timer.now()
       });
-      ownSignal = reporter.state.signal;
+      ownState = reporter.state;
+      ownSignal = ownState.signal;
       reporter.state.marker = options.marker;
       if (typeof options.beforeAll == 'function') reporter.state.beforeAll.push(options.beforeAll);
       if (typeof options.before == 'function') reporter.state.beforeAll.push(options.before);
@@ -313,6 +321,7 @@ export const runTests = async tests => {
       }
     } catch (error) {
       if (isStopTest(error) || isOwnAbort(error, ownSignal)) {
+        ownState.stopped = true;
         tester.reporter.report({
           type: 'comment',
           name: 'Stop tests: ' + String(error),
@@ -351,7 +360,8 @@ export const runTests = async tests => {
       time: tester.timer.now(),
       // a bail-out fails no assertion — without the flag the aborted test
       // announces its end as a success to every `event.fail` consumer
-      fail: tester.state?.failed > 0 || tester.state?.bailedOut
+      fail: tester.state?.failed > 0 || tester.state?.bailedOut,
+      ...(tester.state?.stopped && {stopped: true})
     });
     closedTesters.add(tester);
     tester.reporter = new LateReporter(reporter, options.name, ownSignal);

@@ -199,6 +199,8 @@ export class State {
     // a bail-out aborts the run without failing an assertion, so `failed` never
     // sees it — the verdict needs its own channel or the run reports success
     this.bailedOut = false;
+    // the run cut it short, or a test inside it
+    this.stopped = false;
     this.timer = timer || parent.timer || getTimer();
     this.startTime = this.time = time || this.timer.now();
     this.abortController = new AbortController();
@@ -231,6 +233,7 @@ export class State {
     this.parent.failed += this.failed;
     this.parent.matched += this.matched;
     this.parent.registered += this.registered;
+    this.parent.stopped ||= this.stopped;
   }
 
   #beforeAllRun = null;
