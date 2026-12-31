@@ -151,7 +151,7 @@ test('the page has two layouts, and picks a file by its address', {timeout: 2000
     window.location.hash = dir + passes;
     await picked;
     t.equal(text('#detail h2'), dir + passes);
-    t.equal(page.querySelectorAll('[aria-current]').length, 1);
+    t.equal(page.querySelectorAll('#list [aria-current]').length, 1);
 
     choose('');
     t.equal(localStorage.getItem('tape6.layout'), null);
@@ -281,5 +281,75 @@ test('files run on the server, on demand', {timeout: 30000}, t =>
     t.equal(window.location.search, '');
     await until(() => button.textContent.startsWith('Run all'));
     t.equal(row().className, 'file idle', 'each place has its own results');
+  })
+);
+
+test('the results of other browsers are compared', {timeout: 30000}, t =>
+  keepSettings(async () => {
+    const name = 'tests/test-sample.js',
+      environment = '/--results/made-up',
+      list = async () => (await (await fetch('/--results')).json()).results,
+      put = async body => {
+        const {code} = await (await fetch('/--code')).json(),
+          counts = {tests: 3, asserts: 5, failed: 2, skipped: 0, todo: 0},
+          events = [
+            {type: 'test', test: 0, name: 'FILE: /' + name},
+            {type: 'comment', test: 0, name: 'what it said'},
+            {type: 'end', test: 0, name: 'FILE: /' + name, state: 'failed'}
+          ];
+        return fetch(environment + '/' + encodeURIComponent(name), {
+          method: 'PUT',
+          body: JSON.stringify({
+            ...{name: 'Made', version: '7', system: 'Up', state: 'failed'},
+            ...{counts, time: 5, code, events},
+            ...body
+          })
+        });
+      };
+    try {
+      t.equal((await put()).status, 204);
+      const {page, text, window, press} = await openPage('?view=results&q=' + name, {
+          isRunning: false
+        }),
+        column = () =>
+          [...page.querySelectorAll('thead th')].findIndex(node =>
+            node.textContent.startsWith('Made 7Up')
+          ),
+        cell = () => page.querySelector('tbody tr').cells[column()];
+      await until(() => column() > 0);
+      t.equal(page.querySelector('main').hidden, true);
+      t.equal(page.querySelectorAll('tbody tr').length, 1, 'the address narrows the rows');
+      t.equal(cell().textContent, '✗ 2 failures');
+      t.equal(cell().className, 'failed');
+
+      cell().firstElementChild.click();
+      await until(() => page.querySelector('.stored'));
+      t.equal(decodeURIComponent(window.location.hash), '#made-up/' + name);
+      t.matchString(text('.stored'), /^Made 7 on Up, .*2 failures in 3 tests, 5ms/);
+      t.equal(text('.stored .comment'), 'what it said');
+      press("[name='close']");
+      t.equal(page.querySelector('.stored'), null);
+
+      await put({code: 'other'});
+      press("nav a[href*='results']");
+      await until(() => cell()?.className === 'failed old');
+      t.matchString(text('.about'), /Faded results are of other code/);
+
+      press("nav a:not([href*='results'])");
+      t.equal(page.querySelector('main').hidden, false, 'the tests are a click away');
+      t.equal(window.location.search, '?q=' + name);
+
+      press("nav a[href*='results']");
+      await until(() => column() > 0);
+      press("[name='forget'][value='made-up']");
+      await until(() => column() < 0);
+      t.notOk((await list()).some(result => result.environment === 'made-up'));
+
+      const before = JSON.stringify(await list());
+      t.equal((await openFiles('web-app/prints.js')).verdict, 'success');
+      t.equal(JSON.stringify(await list()), before, 'a page in a frame keeps nothing');
+    } finally {
+      await fetch(environment, {method: 'DELETE'});
+    }
   })
 );

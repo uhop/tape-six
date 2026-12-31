@@ -114,6 +114,11 @@ export interface TestServerOptions {
   /** Set to `true` to let the web app run the project's tests on this runtime. Default: `false`. */
   runs?: boolean;
   /**
+   * Set to `true` to let the web app keep the latest result of each test file under
+   * `node_modules/.cache/tape6/results/`. Default: `false`.
+   */
+  results?: boolean;
+  /**
    * Names of this server besides `host`, IP addresses, names with no dot, and names of a local
    * network. A request by any other name is refused. Falls back to `TAPE6_ALLOWED_HOSTS`.
    */

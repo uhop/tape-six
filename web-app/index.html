@@ -23,6 +23,10 @@
   <body>
     <header>
       <h1>tape6</h1>
+      <nav hidden>
+        <a href="?">Tests</a>
+        <a href="?view=results">Results</a>
+      </nav>
       <form id="theme" autocomplete="off">
         <fieldset class="choice">
           <legend>Theme</legend>
@@ -105,6 +109,11 @@
         </div>
       </form>
     </main>
+
+    <form id="results" hidden>
+      <p class="about"></p>
+      <div class="scroll"><table></table></div>
+    </form>
 
     <!-- its own form: Enter in the search box starts no tests -->
     <form id="find"></form>

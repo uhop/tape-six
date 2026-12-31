@@ -40,11 +40,12 @@ const isRunScope = event => !event.name && !event.test;
  * The latest result of each file, over any number of runs. A run's events come as a runner reports
  * them, one file's at a time. The view hears `draw(results)` when the list of files changes,
  * `replace(file)` when a file starts over, `add(event, file)` for each recorded event, and
- * `update(results)` when the totals change.
+ * `update(results)` when the totals change; `onFile(file)` is called when a file ends by itself.
  */
 export class Results {
-  constructor(view) {
+  constructor(view, onFile = () => {}) {
     this.view = view;
+    this.onFile = onFile;
     this.files = new Map();
     this.loose = newLoose(); // what no file holds
     this.time = null; // of the last run
@@ -148,8 +149,10 @@ export class Results {
     }
     this.#add({...toRecord(event), state});
     if (this.scopes.length) return;
+    const {file} = this;
     this.file = null;
     this.view.update(this);
+    if (state !== 'stopped') this.onFile(file);
   }
   #end(event) {
     this.isRunning = false;

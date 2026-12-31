@@ -58,6 +58,16 @@ const format = query => {
   return text && '?' + text;
 };
 
+/** What the hash names: a file, or a stored result. */
+export const readHash = hash => {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    // a wrong escape, typed by hand
+    return '';
+  }
+};
+
 /** The query with other files. */
 export const withFiles = (search, q) => {
   const query = new URLSearchParams(search);
@@ -72,6 +82,14 @@ export const withSide = (search, on) => {
   query.delete('q');
   query.delete('on');
   if (on === 'server') query.set('on', on);
+  return format(query);
+};
+
+/** The query for a view of the page, with the same files and switches. */
+export const withView = (search, view) => {
+  const query = new URLSearchParams(search);
+  query.delete('view');
+  if (view) query.set('view', view);
   return format(query);
 };
 

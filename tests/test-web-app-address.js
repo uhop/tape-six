@@ -1,5 +1,12 @@
 import test from '../index.js';
-import {readAddress, withFiles, withSide, withSwitch} from '../web-app/address.js';
+import {
+  readAddress,
+  readHash,
+  withFiles,
+  withSide,
+  withSwitch,
+  withView
+} from '../web-app/address.js';
 
 test('what an address says', t => {
   const bare = readAddress('');
@@ -46,6 +53,18 @@ test('an address for the other place to run', t => {
   t.equal(withSide('?on=server&q=a.js', 'browser'), '');
   t.equal(readAddress('?on=server').on, 'server');
   t.equal(readAddress('?on=mars').on, 'browser');
+});
+
+test('an address of a view', t => {
+  t.equal(withView('?q=a.js&on=server', 'results'), '?q=a.js&on=server&view=results');
+  t.equal(withView('?view=results', ''), '');
+  t.equal(readAddress('?view=results').view, 'results');
+});
+
+test('what a hash names', t => {
+  t.equal(readHash('#tests/a%20b.js'), 'tests/a b.js');
+  t.equal(readHash(''), '');
+  t.equal(readHash('#100%'), '', 'a wrong escape names nothing');
 });
 
 test('an address with a switch turned', t => {

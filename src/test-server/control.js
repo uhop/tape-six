@@ -46,24 +46,38 @@ const describeSide = async (rootFolder, type) => {
   return {files: toPosix(files), groups, problem};
 };
 
+const systems = {darwin: 'macOS', linux: 'Linux', win32: 'Windows'};
+
 // `server` is there when the page can run tests on it
-const describeProject = async (rootFolder, canRun) => ({
+const describeProject = async (rootFolder, {canRun, canStore}) => ({
   project: await getProjectName(rootFolder),
+  canStore,
   browser: await describeSide(rootFolder, 'browser'),
   server: canRun
     ? {
         runtime: runtime.name[0].toUpperCase() + runtime.name.slice(1),
         version: process.versions[runtime.name],
+        system: systems[process.platform] || process.platform,
         ...(await describeSide(rootFolder, runtime.name))
       }
     : undefined
 });
 
-export const createControl = ({rootFolder, registry, remotePlugins = true, runs = null}) => {
+export const createControl = ({
+  rootFolder,
+  registry,
+  remotePlugins = true,
+  runs = null,
+  results = null
+}) => {
   const endpoints = new Map([
     [
       '/--files',
-      readOnly(async () => Response.json(await describeProject(rootFolder, Boolean(runs))))
+      readOnly(async () =>
+        Response.json(
+          await describeProject(rootFolder, {canRun: Boolean(runs), canStore: Boolean(results)})
+        )
+      )
     ],
     [
       '/--tests',
@@ -87,6 +101,12 @@ export const createControl = ({rootFolder, registry, remotePlugins = true, runs 
   ]);
 
   if (runs) endpoints.set('/--run', runs.start);
+  if (results) {
+    endpoints.set(
+      '/--code',
+      readOnly(async () => Response.json({code: await results.getCode()}))
+    );
+  }
 
   const pluginsEndpoint = async request => {
     const method = request.method,
@@ -139,6 +159,8 @@ export const createControl = ({rootFolder, registry, remotePlugins = true, runs 
     match: pathname => {
       const endpoint = endpoints.get(pathname);
       if (endpoint) return endpoint;
+      if (results && (pathname == '/--results' || pathname.startsWith('/--results/')))
+        return results.handle;
       if (pathname == '/--plugins' || pathname.startsWith('/--plugins/')) return pluginsEndpoint;
       return null;
     }

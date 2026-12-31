@@ -97,6 +97,7 @@ try {
     plugins,
     remotePlugins,
     runs: true,
+    results: true,
     trace: traceCalls
   });
   const bind = portToString(testServer.port);

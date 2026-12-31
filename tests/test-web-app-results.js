@@ -134,6 +134,23 @@ test('the record of a run', async t => {
     t.equal(drawn.length, 1);
   });
 
+  await t.test('hands over each file that ends by itself', t => {
+    const ended = [],
+      nothing = () => {},
+      results = new Results(
+        {draw: nothing, replace: nothing, add: nothing, update: nothing},
+        file => ended.push(file.name + ': ' + file.state + ', ' + file.events.length)
+      );
+    whole([
+      ...file('a.js', []),
+      ...file('b.js', [{type: 'assert', test: 0, name: 'wrong', fail: true}], {fail: true}),
+      ...file('c.js', [], {stopped: true}),
+      {type: 'test', test: 0, name: 'FILE: /d.js'},
+      {type: 'terminated', test: 0}
+    ]).forEach(event => results.report(event));
+    t.deepEqual(ended, ['a.js: passed, 2', 'b.js: failed, 3'], 'with all that it reported');
+  });
+
   await t.test('forgets a bail-out when its file runs again', t => {
     const {results} = run(
       whole(file('a.js', [{type: 'bail-out', test: 0, name: 'no database'}], {fail: true})),

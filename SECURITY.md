@@ -35,8 +35,9 @@ Two components listen on a socket, both on the developer's own machine:
 - **The test server** (`tape6-server`, built on `createTestServer`) serves the files under its root
   folder, the web app that runs tests in a browser, and the routes its plugins add to a browser on
   the same machine. When you ask for it on the web app's page, it runs the project's own tests on
-  its own runtime. It binds to `localhost` by default. With HTTPS on, it runs `openssl` once to make
-  a self-signed certificate and caches it under `node_modules/.cache/tape6/`.
+  its own runtime. It keeps the results of tests under `node_modules/.cache/tape6/results/`. It
+  binds to `localhost` by default. With HTTPS on, it runs `openssl` once to make a self-signed
+  certificate and caches it under `node_modules/.cache/tape6/`.
 - **The test helpers** `startServer` and `withServer` listen on `127.0.0.1` for the length of a test
   and hand each request to the handler the test supplies.
 
@@ -91,7 +92,9 @@ yet. The test server guards against pages of other sites that are open in the sa
   nothing (DNS rebinding). `TAPE6_ALLOWED_HOSTS` adds names.
 - It starts tests only for its own page, by the `Origin` header, and only files of the project. The
   request supplies no code and no command-line options.
-- A server that is embedded with `createTestServer` starts no tests unless its `runs` option is on.
+- It changes the results that it keeps only for its own page, by the same header.
+- A server that is embedded with `createTestServer` starts no tests and keeps no results unless its
+  `runs` and `results` options are on.
 
 ## Supported versions
 

@@ -72,6 +72,9 @@ legend {
   margin-right: 0.6em;
   color: var(--quiet);
 }
+a {
+  color: var(--brand);
+}
 summary {
   cursor: pointer;
 }
@@ -109,6 +112,20 @@ header {
 }
 #theme {
   margin-left: auto;
+}
+nav {
+  display: flex;
+  gap: 0.25rem;
+}
+nav a {
+  padding: 0.3em 0.9em;
+  border-radius: 0.35em;
+  text-decoration: none;
+}
+nav a[aria-current] {
+  color: #fff;
+  background: #403; /* where light-dark() is not known */
+  background: light-dark(#403, #3a1235);
 }
 
 /* radio buttons as one bar */
@@ -158,6 +175,7 @@ header {
 #controls,
 #select,
 #panes,
+#results,
 #loose {
   background: var(--tile);
   border: 1px solid var(--line);
@@ -515,6 +533,89 @@ li.failure {
 }
 .stack {
   color: var(--quiet);
+}
+
+.links {
+  margin: 0.25rem 0 0.75rem 2rem;
+  font-size: 0.9rem;
+}
+.links a {
+  margin-right: 1.25rem;
+}
+#detail .links {
+  margin-left: 0;
+}
+
+/* the results in every environment */
+
+#results {
+  padding: 0.75rem 1.5rem 1.25rem;
+  border-radius: 0.5rem;
+}
+.about > * {
+  margin-right: 1rem;
+}
+.scroll {
+  overflow-x: auto;
+}
+table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 0.25rem 0.7rem;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+th {
+  font-weight: normal;
+}
+thead th {
+  vertical-align: bottom;
+}
+thead button {
+  padding: 0 0.5em;
+  font-size: 0.8rem;
+}
+tbody th {
+  position: sticky;
+  left: 0;
+  background: var(--tile);
+}
+td a {
+  display: block;
+  text-decoration: none;
+}
+td.passed a {
+  color: var(--pass);
+}
+td.failed {
+  background: var(--fail-back);
+}
+td.failed a {
+  color: var(--fail);
+  font-weight: bold;
+}
+td.none {
+  color: var(--quiet);
+}
+.old {
+  opacity: 0.55;
+}
+td[aria-current] {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+  opacity: 1;
+}
+.stored td {
+  padding: 0.75rem 1.25rem;
+  white-space: normal;
+  background: var(--page);
+}
+.stored .report {
+  margin-left: 0;
 }
 
 #loose {

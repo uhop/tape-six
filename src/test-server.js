@@ -12,6 +12,7 @@ import {toRequest, respondWith, writeResponse} from './test-server/adapter.js';
 import {PluginRegistry} from './test-server/registry.js';
 import {createControl} from './test-server/control.js';
 import {createHostGuard} from './test-server/guard.js';
+import {createResults} from './test-server/results.js';
 import {createRuns} from './test-server/runs.js';
 import {createStatics} from './test-server/statics.js';
 import {makeTrace} from './test-server/trace.js';
@@ -51,7 +52,8 @@ export const createTestServer = async (options = {}) => {
   const api = {rootFolder, config, base: '', protocol, log, trace};
   const registry = new PluginRegistry(api);
   const runs = options.runs ? createRuns({rootFolder}) : null;
-  const control = createControl({rootFolder, registry, remotePlugins, runs});
+  const results = options.results ? createResults({rootFolder}) : null;
+  const control = createControl({rootFolder, registry, remotePlugins, runs, results});
   const isKnownHost = createHostGuard(
     host,
     options.allowedHosts || (runtime.getEnvVar('TAPE6_ALLOWED_HOSTS') || '').split(/[\s,]+/)

@@ -1,8 +1,8 @@
 import {formatNumber, formatTime} from '../src/utils/formatters.js';
+import {readHash} from './address.js';
 import {h} from './dom.js';
 import Report from './report.js';
-
-const plural = (n, word) => formatNumber(n) + ' ' + word + (n === 1 ? '' : 's');
+import {plural} from './text.js';
 
 const describe = ({state, counts}) => {
   switch (state) {
@@ -73,6 +73,7 @@ export class View {
     this.count = 0; // of the selected files
     this.isStopping = false;
     this.loose = null; // the report of what no file holds
+    this.getLinks = () => []; // beside a file's report, by its name
 
     this.verdict = document.querySelector('#verdict .text');
     this.verdictTitle = this.verdict.querySelector('strong');
@@ -113,12 +114,7 @@ export class View {
   }
   // the file that the address names
   get picked() {
-    try {
-      const name = decodeURIComponent(window.location.hash.slice(1));
-      return this.results.files.get(name);
-    } catch {
-      return undefined;
-    }
+    return this.results.files.get(readHash(window.location.hash));
   }
   setLayout(layout) {
     this.layout = layout;
@@ -335,6 +331,13 @@ export class View {
   #summary(file) {
     return describe(file) + (file.time === null ? '' : ', ' + formatTime(file.time));
   }
+  #drawLinks(file) {
+    return h(
+      'p',
+      {class: 'links'},
+      this.getLinks(file.name).flatMap(link => [link, ' '])
+    );
+  }
   #report(file) {
     const report = new Report(file.events);
     this.reports.set(file.name, report);
@@ -347,7 +350,7 @@ export class View {
     this.opened.add(file.name);
     if (this.reports.has(file.name)) return;
     const row = this.rows.get(file.name);
-    row.append(this.#report(file));
+    row.append(this.#report(file), this.#drawLinks(file));
     row.open = true;
   }
   #toggle(node) {
@@ -364,6 +367,7 @@ export class View {
     }
     this.opened.delete(file.name);
     this.reports.get(file.name)?.node.remove();
+    node.querySelector('.links')?.remove();
     this.reports.delete(file.name);
   }
 
@@ -381,7 +385,8 @@ export class View {
     this.detail.replaceChildren(
       h('h2', null, file.name),
       h('p', null, this.#summary(file)),
-      this.#report(file)
+      this.#report(file),
+      this.#drawLinks(file)
     );
   }
 

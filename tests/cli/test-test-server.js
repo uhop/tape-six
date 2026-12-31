@@ -85,6 +85,7 @@ test('test server: /--files describes the project', async t => {
   });
   t.deepEqual(answer, {
     project: 'my-project',
+    canStore: false,
     browser: {
       files: ['tests/page.html', 'tests/test-a.js', 'tests/test-b.js'],
       groups: {

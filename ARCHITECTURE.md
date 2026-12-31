@@ -35,8 +35,10 @@ src/                  # Source code
 ├── test-server/      # Test server internals
 │   ├── adapter.js    # node req/res ⇄ WHATWG Request/Response bridge + iterable sugar
 │   ├── registry.js   # PluginRegistry: normalization, longest-prefix routing, lifecycle
-│   ├── control.js    # Control endpoints: /--files, /--run, /--tests, /--patterns, /--importmap, /--plugins
+│   ├── control.js    # Control endpoints: /--files, /--run, /--results, /--code, /--tests, /--patterns, …
 │   ├── guard.js      # The server's own names, and requests from pages of other sites
+│   ├── results.js    # The latest result of each test file in each environment, as files
+│   ├── code.js       # A hash of the project's files as they are now
 │   ├── runs.js       # Runs `tape6` on the server's runtime for the web UI, one run at a time
 │   ├── statics.js    # Static file serving (GET/HEAD only)
 │   ├── certs.js      # TLS cert ladder for the h2 mode (env/config → openssl self-signed)
@@ -91,6 +93,8 @@ web-app/              # Browser test UI application
 ├── run-here.js       # Runs a list of files in this browser
 ├── run-there.js      # Runs a list of files on the server's runtime
 ├── results.js        # The latest result of each file, over any number of runs (no DOM)
+├── environment.js    # The browser and its system, as `navigator` tells them (no DOM)
+├── table.js          # Draws the stored results: test files by environments
 ├── view.js           # Draws the record: the verdict, the list of files, both layouts
 ├── report.js         # Draws one file's report from its events
 ├── compare.js        # Values as text, and the lines that differ (no DOM)
@@ -214,8 +218,8 @@ parent reports `terminated` to close the scopes the child left open. It replaced
 `bin/tape6-server.js` is a thin CLI shell over `src/test-server.js`, which exports
 `createTestServer()` (embeddable; `port: 0` gives parallel test files collision-free servers) and
 `withTestServer()` (scoped wrapper). Request routing: reserved control endpoints (`/--files`,
-`/--run`, `/--tests`, `/--patterns`, `/--importmap`, `/--plugins`) → fixture plugins by longest URL
-prefix → static files (GET/HEAD only; plugins see all verbs).
+`/--run`, `/--results`, `/--code`, `/--tests`, `/--patterns`, `/--importmap`, `/--plugins`) →
+fixture plugins by longest URL prefix → static files (GET/HEAD only; plugins see all verbs).
 
 `POST /--run` starts `bin/tape6.js` on the server's own runtime, in the root folder, and streams its
 events as JSON lines: the runner prefixes them, and `runners/proc/` tells them from what tests
@@ -223,6 +227,12 @@ print. The server resolves the request's file list first and hands the runner na
 page's disconnect stops the run (`SIGTERM`, then `SIGKILL` after the grace period). Only
 `tape6-server` turns runs on; `createTestServer` leaves them off unless `runs` is `true`. A request
 for a name that isn't the server's own gets a 403 before any routing (`guard.js`).
+
+The page stores what each file reported once the file ends, wherever it ran:
+`PUT /--results/ENVIRONMENT/FILE`, with an environment such as `firefox-linux`. A result carries the
+project's hash (`/--code`), taken before the run loads its first file, so an edit during a run can
+make a result look old and never makes an old one look current. `createTestServer` keeps nothing
+unless `results` is `true`, and a page in a frame stores nothing.
 
 Plugins speak WHATWG `Request`/`Response` behind a small adapter (streamed bodies, `duplex: 'half'`
 request streams, client disconnect wired to `request.signal`); `fetch` may return an (async)
