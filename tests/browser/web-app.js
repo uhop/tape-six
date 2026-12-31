@@ -181,6 +181,24 @@ test('a test page has a window of an ordinary size', {timeout: 20000}, async t =
   t.notOk('Open the page' in (await getLinks('web-app/window.js')), 'a script has no page');
 });
 
+test('the totals keep their place while a run goes on', {timeout: 20000}, async t => {
+  const {page, window} = await openPage('?view=files', {isRunning: false}),
+    total = name => page.querySelector(`#verdict [data-total='${name}']`),
+    names = ['files', 'tests', 'asserts', 'time'],
+    show = (...values) => names.forEach((name, i) => (total(name).textContent = values[i])),
+    getTop = () => total('files').getBoundingClientRect().top,
+    moved = [];
+  await until(() => page.querySelector('.file'));
+  for (let width = 700; width <= 1100; width += 10) {
+    window.frameElement.style.width = width + 'px';
+    show('1', '0', '0', '');
+    const top = getTop();
+    show('123', '12,345', '123,456', '153.4ms');
+    if (getTop() !== top) moved.push(width);
+  }
+  t.deepEqual(moved, [], 'at any width of the window');
+});
+
 test('an address opens its file', {timeout: 20000}, t =>
   keepSettings(async () => {
     const passes = 'web-app/prints.js',

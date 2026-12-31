@@ -226,6 +226,8 @@ dt {
   color: var(--quiet);
 }
 dd {
+  /* room for a long run, or the totals move while the numbers grow */
+  min-width: 7.5ch;
   margin: 0 1.5rem 0 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
