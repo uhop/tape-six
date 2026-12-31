@@ -85,8 +85,8 @@ src/                  # Source code
 web-app/              # Browser test UI application
 ├── index.html        # Main HTML page
 ├── index.js          # Web app entry point
-├── DomReporter.js    # DOM-based test result reporter
-├── DashReporter.js   # Dashboard reporter with donut chart
+├── results.js        # The record of a run: each file's state, counts, and events (no DOM)
+├── view.js           # Draws the record: the score card, the donut, the report
 └── TestWorker.js     # Browser worker (uses iframe isolation)
 tests/                # Test files (test-*.js, test-*.mjs, test-*.cjs, test-*.ts)
 wiki/                 # GitHub wiki documentation (git submodule)
@@ -144,7 +144,10 @@ Hooks are scoped to their registration level:
 | `JSONLReporter` | When `TAPE6_JSONL` is set                 | JSON Lines              |
 | `MinReporter`   | When `TAPE6_MIN` is set                   | Minimal output          |
 | `ProxyReporter` | Browser iframes communicating with parent | Event forwarding        |
-| `DomReporter`   | Browser web app                           | DOM rendering           |
+
+The web UI's page runs a `ProxyReporter` that hands its events to `web-app/results.js`. That record
+keeps what each file reported, and `web-app/view.js` draws the page from it. It copies the fields it
+keeps, since an event's own objects would hold its test's removed frame in memory.
 
 All reporters implement `report(event, suppressStopTest = false)`. The method:
 

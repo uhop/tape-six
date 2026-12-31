@@ -5,9 +5,9 @@ import {isStopTest} from '../src/State.js';
 import TapReporter from '../src/reporters/TapReporter.js';
 import JSONLReporter from '../src/reporters/JSONLReporter.js';
 import ProxyReporter from '../src/reporters/ProxyReporter.js';
-import DomReporter from './DomReporter.js';
-import DashReporter from './DashReporter.js';
+import Results from './results.js';
 import TestWorker from './TestWorker.js';
+import View from './view.js';
 
 setConfiguredFlag(true); // we are running the show
 
@@ -76,8 +76,7 @@ window.addEventListener('DOMContentLoaded', () => {
     };
   }
 
-  const dashReporter = new DashReporter(options),
-    domReporter = new DomReporter({...options, root: document.querySelector('.tape6 .report')});
+  const results = new Results(new View(document.querySelector('.tape6')));
 
   let textReporter = null;
   if (options.showLog) {
@@ -94,28 +93,10 @@ window.addEventListener('DOMContentLoaded', () => {
         if (!isStopTest(error)) throw error;
       }
     }
-    try {
-      dashReporter.report(event);
-    } catch (error) {
-      if (!isStopTest(error)) throw error;
-    }
-    try {
-      domReporter.report(event);
-    } catch (error) {
-      if (!isStopTest(error)) throw error;
-    }
+    results.report(event);
   };
 
   setReporter(new ProxyReporter({...options, reportTo}));
-
-  const donut = document.querySelector('tape6-donut');
-  donut.show([{value: 0, className: 'nothing'}], {
-    center: {x: 100, y: 100},
-    innerRadius: 40,
-    radius: 90,
-    startAngle: Math.PI / 2,
-    emptyClass: 'nothing'
-  });
 
   defer(async () => {
     await selectTimer();

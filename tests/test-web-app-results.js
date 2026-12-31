@@ -1,0 +1,131 @@
+import test from '../index.js';
+import Results from '../web-app/results.js';
+
+const run = events => {
+  const added = [],
+    updates = [],
+    results = new Results({
+      add: event => added.push(event),
+      update: ({counts, isRunning}) => updates.push({...counts, isRunning})
+    });
+  events.forEach(event => results.report(event));
+  return {results, added, updates};
+};
+
+const file = (name, events, end) => [
+  {type: 'test', test: 0, name: 'FILE: /' + name},
+  ...events,
+  {type: 'end', test: 0, name: 'FILE: /' + name, diffTime: 5, ...end}
+];
+
+const whole = events => [
+  {type: 'test', test: 0, name: ''},
+  ...events,
+  {type: 'end', test: 0, name: ''}
+];
+
+test('the record of a run', async t => {
+  await t.test('keeps each file apart', t => {
+    const {results} = run(
+      whole([
+        ...file('tests/a.js', [
+          {type: 'test', test: 1, name: 'one'},
+          {type: 'assert', test: 1, name: 'fine'},
+          {type: 'assert', test: 1, name: 'left out', fail: true, skip: true},
+          {type: 'end', test: 1, name: 'one'}
+        ]),
+        ...file(
+          'tests/b.js',
+          [
+            {type: 'test', test: 1, name: 'one'},
+            {type: 'assert', test: 1, name: 'wrong', fail: true},
+            {type: 'assert', test: 1, name: 'to do', fail: true, todo: true},
+            {type: 'end', test: 1, name: 'one', fail: true}
+          ],
+          {fail: true}
+        )
+      ])
+    );
+    const a = results.files.get('tests/a.js'),
+      b = results.files.get('tests/b.js');
+    t.deepEqual([...results.files.keys()], ['tests/a.js', 'tests/b.js']);
+    t.equal(a.state, 'passed');
+    t.equal(a.time, 5);
+    t.deepEqual(a.counts, {tests: 2, asserts: 2, failed: 0, skipped: 1, todo: 0});
+    t.equal(b.state, 'failed');
+    t.deepEqual(b.counts, {tests: 2, asserts: 2, failed: 1, skipped: 0, todo: 1});
+    t.deepEqual(results.counts, {tests: 4, asserts: 4, failed: 1, skipped: 1, todo: 1});
+    t.deepEqual(
+      b.events.map(event => event.state).filter(state => state),
+      ['failed', 'failed'],
+      'the end of a test says how it went'
+    );
+  });
+
+  await t.test('tells the view what happens', t => {
+    const {added, updates} = run(
+      whole(
+        file('tests/a.js', [
+          {type: 'comment', test: 0, name: 'a note'},
+          {type: 'assert', test: 0, name: 'fine'}
+        ])
+      )
+    );
+    t.deepEqual(
+      added.map(event => event.type),
+      ['test', 'comment', 'assert', 'end']
+    );
+    t.equal(updates[0].isRunning, true);
+    t.equal(updates.at(-1).isRunning, false);
+    t.equal(updates.at(-1).asserts, 1);
+  });
+
+  await t.test('keeps a failure that no file holds', t => {
+    const {results} = run([
+      ...file('tests/a.js', []),
+      {type: 'assert', test: 1, name: 'LATE', fail: true}
+    ]);
+    t.equal(results.counts.failed, 1);
+    t.deepEqual(
+      results.events.map(event => event.name),
+      ['LATE']
+    );
+    t.equal(results.files.get('tests/a.js').counts.failed, 0);
+  });
+
+  await t.test('keeps no object of the test', t => {
+    const {results} = run(
+      file('tests/a.js', [
+        {type: 'comment', test: 0, name: 'a note', marker: new Error()},
+        {type: 'assert', test: 0, name: 'fine', marker: new Error(), data: {}},
+        {
+          type: 'assert',
+          test: 0,
+          name: 'wrong',
+          fail: true,
+          operator: 'equal',
+          expected: '1',
+          actual: '2',
+          at: 'here',
+          marker: new Error('where'),
+          data: {},
+          stackList: ['here']
+        }
+      ])
+    );
+    const {events} = results.files.get('tests/a.js');
+    t.equal(events.length, 5);
+    t.ok(
+      events.every(event => Object.values(event).every(value => typeof value != 'object')),
+      'texts, numbers, and flags alone'
+    );
+    t.matchString(events[3].stack, /./, 'a failure keeps its stack as text');
+    t.notOk('stack' in events[2]);
+  });
+
+  await t.test('knows of a bail-out', t => {
+    const {results} = run(file('tests/a.js', [{type: 'bail-out', test: 0, name: 'no database'}]));
+    t.equal(results.isBailedOut, true);
+    t.equal(results.counts.asserts, 0);
+  });
+});
