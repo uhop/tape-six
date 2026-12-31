@@ -334,8 +334,9 @@ const testRunner = async () => {
     if (settings.ownsProcess) reportFilter(reporter, filter, counts, reporter.state?.stopTest);
 
     // a bail-out aborts the run without failing an assertion — without the flag
-    // a directly-run file exits 0 on it
-    const runHasFailed = reporter.state?.failed > 0 || reporter.state?.bailedOut;
+    // a directly-run file exits 0 on it; a run that lost its state lost its failures
+    const {state} = reporter,
+      runHasFailed = !state || state.failed > 0 || state.bailedOut;
 
     reporter.report({
       type: 'end',

@@ -359,8 +359,8 @@ export const runTests = async tests => {
       test: testNumber,
       time: tester.timer.now(),
       // a bail-out fails no assertion — without the flag the aborted test
-      // announces its end as a success to every `event.fail` consumer
-      fail: tester.state?.failed > 0 || tester.state?.bailedOut,
+      // announces its end as a success to every `event.fail` consumer; so does a lost state
+      fail: !tester.state || tester.state.failed > 0 || tester.state.bailedOut,
       ...(tester.state?.stopped && {stopped: true})
     });
     closedTesters.add(tester);
